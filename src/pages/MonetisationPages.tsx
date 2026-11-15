@@ -1,0 +1,224 @@
+import { useState } from 'react';
+import { Button, Card, Col, Descriptions, Drawer, Form, Input, InputNumber, Modal, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag, Typography } from 'antd';
+import { post, useAction, useGet } from '../api/hooks';
+import { ResourcePage } from '../components/ResourcePage';
+import { RemoteSelect } from '../components/FormFields';
+import { fmtDate, inr, StatusTag, yesNo } from '../components/common';
+import { SettingsForm } from '../components/SettingsForm';
+import { SeriesChart } from '../components/Charts';
+
+export function PackagesPage() {
+  return (
+    <ResourcePage cfg={{
+      title: 'Exam packages', description: 'Bundles of 10, 50 or 100+ exams sold for money, coins, or both.',
+      listUrl: '/admin/packages', createUrl: '/admin/packages', deleteUrl: (r: any) => `/admin/packages/${r._id}`, deleteLabel: 'Deactivate', drawerWidth: 640,
+      columns: [
+        { title: 'Name', dataIndex: 'name' }, { title: 'Category', render: (_, r: any) => r.nodeId?.name ?? '—' },
+        { title: 'Exams', render: (_, r: any) => r.examIds?.length }, { title: 'Price', render: (_, r: any) => <>{r.discountedPriceInr != null && <s style={{ opacity: 0.5 }}>{inr(r.priceInr)}</s>} {inr(r.discountedPriceInr ?? r.priceInr)}</> },
+        { title: 'Coins', dataIndex: 'coinPrice' }, { title: 'Validity', render: (_, r: any) => `${r.validityDays} days` },
+        { title: 'Featured', dataIndex: 'featured', render: yesNo }, { title: 'Active', dataIndex: 'active', render: yesNo },
+      ],
+      fields: [
+        { name: 'name', label: 'Name', required: true }, { name: 'description', label: 'Description', type: 'textarea' }, { name: 'imageUrl', label: 'Image', type: 'image' },
+        { name: 'nodeId', label: 'Target category / exam', type: 'remote', remote: { url: '/admin/catalog/tree' } },
+        { name: 'examIds', label: 'Included exams', type: 'remoteMulti', required: true, remote: { url: '/admin/exams', labelKey: 'title', params: { limit: 200 } } },
+        { name: 'priceInr', label: 'Original price (₹)', type: 'number', required: true, min: 0 }, { name: 'discountedPriceInr', label: 'Discounted price (₹)', type: 'number', min: 0 },
+        { name: 'coinPrice', label: 'Coin price (0 = not sold for coins)', type: 'number', min: 0 }, { name: 'validityDays', label: 'Validity (days)', type: 'number', min: 1 },
+        { name: 'purchaseLimit', label: 'Purchase limit per student (0 = unlimited)', type: 'number', min: 0 },
+        { name: 'featured', label: 'Featured', type: 'switch' }, { name: 'active', label: 'Active', type: 'switch' }, { name: 'order', label: 'Order', type: 'number' },
+      ],
+      toForm: (r: any) => ({ ...r, nodeId: r.nodeId?._id ?? r.nodeId }),
+    }} />
+  );
+}
+
+function SubscriptionsTab() {
+  const [status, setStatus] = useState<string>();
+  const [page, setPage] = useState(1);
+  const [grantOpen, setGrantOpen] = useState(false);
+  const { data, isLoading } = useGet<any>('/admin/subscriptions', { status, page, limit: 20 });
+  const cancel = useAction((id: string) => post(`/admin/subscriptions/${id}/cancel`), { success: 'Cancelled', invalidate: ['/admin/subscriptions'] });
+  const grant = useAction((v: any) => post('/admin/subscriptions/grant', v), { success: 'Plan granted', invalidate: ['/admin/subscriptions'] });
+  return (
+    <>
+      <Space style={{ marginBottom: 12 }}>
+        <Select allowClear placeholder="Status" style={{ width: 150 }} onChange={setStatus} options={['active', 'expired', 'cancelled', 'refunded'].map((v) => ({ value: v, label: v }))} />
+        <Button onClick={() => setGrantOpen(true)}>Grant plan manually</Button>
+      </Space>
+      <Table rowKey="_id" loading={isLoading} dataSource={data?.items ?? []} scroll={{ x: true }} pagination={{ current: page, total: data?.total, onChange: setPage }}
+        columns={[
+          { title: 'Student', render: (_, s: any) => `${s.userId?.name ?? ''} (${s.userId?.email ?? ''})` }, { title: 'Plan', render: (_, s: any) => s.planId?.name },
+          { title: 'Start', render: (_, s: any) => fmtDate(s.startAt) }, { title: 'End', render: (_, s: any) => fmtDate(s.endAt) },
+          { title: 'Status', dataIndex: 'status', render: (v) => <StatusTag s={v} /> },
+          { title: '', render: (_, s: any) => s.status === 'active' && <Button size="small" danger onClick={() => cancel.mutate(s._id)}>Cancel</Button> },
+        ]} />
+      <Modal open={grantOpen} onCancel={() => setGrantOpen(false)} footer={null} title="Grant a plan" destroyOnHidden>
+        <Form layout="vertical" onFinish={(v) => grant.mutate(v, { onSuccess: () => setGrantOpen(false) })}>
+          <Form.Item name="userId" label="Student" rules={[{ required: true }]}><RemoteSelect url="/admin/students" labelKey="email" /></Form.Item>
+          <Form.Item name="planId" label="Plan" rules={[{ required: true }]}><RemoteSelect url="/admin/plans" /></Form.Item>
+          <Form.Item name="days" label="Days (default: plan duration)"><InputNumber min={1} /></Form.Item>
+          <Button type="primary" htmlType="submit" loading={grant.isPending}>Grant</Button>
+        </Form>
+      </Modal>
+    </>
+  );
+}
+
+export function PlansPage() {
+  const { data: flags } = useGet<any[]>('/admin/features');
+  const gated = (flags ?? []).map((f) => ({ value: f.key, label: `${f.name}${f.planGated ? '' : ' (not plan-gated)'}` }));
+  return (
+    <Tabs items={[
+      {
+        key: 'plans', label: 'Plans', children: (
+          <ResourcePage cfg={{
+            title: 'Subscription plans', description: 'Plans are lists of feature flags + limits. Changes apply instantly without an app release.',
+            listUrl: '/admin/plans', createUrl: '/admin/plans', deleteUrl: (r: any) => `/admin/plans/${r._id}`, deleteLabel: 'Deactivate', drawerWidth: 640,
+            columns: [
+              { title: 'Plan', render: (_, p: any) => <Space>{p.name}{p.isDefault && <Tag color="blue">default</Tag>}{p.highlight && <Tag color="purple">highlighted</Tag>}</Space> },
+              { title: 'Code', dataIndex: 'code' }, { title: 'Price', render: (_, p: any) => `${inr(p.priceInr)} / ${p.durationDays}d` }, { title: 'Coins', dataIndex: 'coinPrice' },
+              { title: 'Features', render: (_, p: any) => p.features.map((f: string) => <Tag key={f}>{f}</Tag>) },
+              { title: 'Limits', render: (_, p: any) => Object.entries(p.limits ?? {}).map(([k, v]) => `${k}: ${v === -1 ? '∞' : v}`).join(', ') },
+              { title: 'Active', dataIndex: 'active', render: yesNo },
+            ],
+            fields: [
+              { name: 'code', label: 'Code', required: true, hideOnEdit: true, help: 'lowercase, e.g. premium_yearly' }, { name: 'name', label: 'Name', required: true },
+              { name: 'description', label: 'Description', type: 'textarea' }, { name: 'highlights', label: 'Highlights (shown on plan card)', type: 'tags' },
+              { name: 'priceInr', label: 'Price (₹)', type: 'number', required: true, min: 0 }, { name: 'coinPrice', label: 'Coin price', type: 'number', min: 0 },
+              { name: 'durationDays', label: 'Duration (days)', type: 'number', required: true, min: 1 },
+              { name: 'features', label: 'Features', type: 'multiselect', options: gated },
+              { name: 'dailyChallenges', label: 'Daily challenges per day (-1 = unlimited)', type: 'number', min: -1 },
+              { name: 'isDefault', label: 'Default plan for free users', type: 'switch' }, { name: 'highlight', label: 'Highlight', type: 'switch' },
+              { name: 'active', label: 'Active', type: 'switch' }, { name: 'order', label: 'Order', type: 'number' },
+            ],
+            toForm: (p: any) => ({ ...p, dailyChallenges: p.limits?.dailyChallenges }),
+            toPayload: ({ dailyChallenges, ...v }: any) => ({ ...v, features: v.features ?? [], limits: { dailyChallenges: dailyChallenges ?? -1 } }),
+          }} />
+        ),
+      },
+      { key: 'subs', label: 'Subscriptions', children: <Card><SubscriptionsTab /></Card> },
+    ]} />
+  );
+}
+
+export function FeaturesPage() {
+  return (
+    <ResourcePage cfg={{
+      title: 'Feature flags', description: 'Global kill switch per feature. Plan-gated features are only on for plans that include them.',
+      listUrl: '/admin/features', createUrl: '/admin/features', deleteUrl: (r: any) => `/admin/features/${r._id}`,
+      columns: [
+        { title: 'Key', dataIndex: 'key', render: (k) => <code>{k}</code> }, { title: 'Name', dataIndex: 'name' }, { title: 'Category', dataIndex: 'category' },
+        { title: 'Enabled', dataIndex: 'enabled', render: yesNo }, { title: 'Plan-gated', dataIndex: 'planGated', render: yesNo }, { title: 'Description', dataIndex: 'description' },
+      ],
+      fields: [
+        { name: 'key', label: 'Key', required: true, hideOnEdit: true }, { name: 'name', label: 'Name', required: true }, { name: 'description', label: 'Description', type: 'textarea' },
+        { name: 'category', label: 'Category' }, { name: 'enabled', label: 'Enabled globally', type: 'switch' }, { name: 'planGated', label: 'Only for plans that include it', type: 'switch' },
+      ],
+      toPayload: ({ key, ...v }: any, editing) => (editing ? v : { key, ...v }),
+    }} />
+  );
+}
+
+export function OrdersPage() {
+  const [filters, setFilters] = useState<Record<string, any>>({});
+  const [page, setPage] = useState(1);
+  const [detail, setDetail] = useState<any>(null);
+  const [refundFor, setRefundFor] = useState<any>(null);
+  const { data, isLoading } = useGet<any>('/admin/orders', { ...filters, page, limit: 20 });
+  const reconcile = useAction((id: string) => post(`/admin/orders/${id}/reconcile`), { success: 'Checked with Cashfree', invalidate: ['/admin/orders'] });
+  const refund = useAction((v: { id: string; reason: string }) => post(`/admin/orders/${v.id}/refund`, { reason: v.reason }), { success: 'Refunded', invalidate: ['/admin/orders'] });
+  return (
+    <Card title={<Typography.Title level={4} style={{ margin: 0 }}>Payments</Typography.Title>}>
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Input.Search placeholder="Order no." allowClear onSearch={(orderNo) => setFilters({ ...filters, orderNo: orderNo || undefined })} />
+        <Select placeholder="Status" allowClear style={{ width: 130 }} options={['pending', 'paid', 'failed', 'refunded'].map((v) => ({ value: v, label: v }))} onChange={(status) => setFilters({ ...filters, status })} />
+        <Select placeholder="Item" allowClear style={{ width: 150 }} options={['package', 'exam', 'subscription'].map((v) => ({ value: v, label: v }))} onChange={(itemType) => setFilters({ ...filters, itemType })} />
+      </Space>
+      <Table rowKey="_id" loading={isLoading} dataSource={data?.items ?? []} scroll={{ x: true }} pagination={{ current: page, total: data?.total, onChange: setPage }}
+        columns={[
+          { title: 'Order', dataIndex: 'orderNo', render: (n, o: any) => <a onClick={() => setDetail(o)}>{n}</a> }, { title: 'Date', render: (_, o: any) => fmtDate(o.createdAt) },
+          { title: 'Student', render: (_, o: any) => o.userId?.email }, { title: 'Item', render: (_, o: any) => <>{o.itemName} <Tag>{o.itemType}</Tag></> },
+          { title: 'Paid with', render: (_, o: any) => <>{o.amountInr > 0 && inr(o.amountInr)}{o.amountInr > 0 && o.coinsUsed > 0 && ' + '}{o.coinsUsed > 0 && `${o.coinsUsed} coins`}</> },
+          { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag s={s} /> },
+          {
+            title: '', render: (_, o: any) => (
+              <Space>
+                {o.status === 'pending' && <Button size="small" onClick={() => reconcile.mutate(o._id)}>Check status</Button>}
+                {o.status === 'paid' && <Button size="small" danger onClick={() => setRefundFor(o)}>Refund</Button>}
+              </Space>
+            ),
+          },
+        ]} />
+      <Drawer open={!!detail} onClose={() => setDetail(null)} title={detail?.orderNo} width={480}>
+        {detail && <Descriptions column={1} bordered size="small" items={Object.entries({
+          Student: `${detail.userId?.name} · ${detail.userId?.email} · ${detail.userId?.phone ?? ''}`, Item: `${detail.itemName} (${detail.itemType})`, 'Pay with': detail.payWith,
+          'Listed price': inr(detail.totalInr), 'Charged': inr(detail.amountInr), 'Coins': detail.coinsUsed, Status: detail.status, Gateway: detail.gateway,
+          Created: fmtDate(detail.createdAt), Paid: fmtDate(detail.paidAt), Refunded: fmtDate(detail.refundedAt), 'Refund reason': detail.refundReason ?? '—',
+        }).map(([label, children]) => ({ label, children: String(children ?? '—') }))} />}
+      </Drawer>
+      <Modal open={!!refundFor} title={`Refund ${refundFor?.orderNo}`} onCancel={() => setRefundFor(null)} footer={null} destroyOnHidden>
+        <Typography.Paragraph>Money goes back via Cashfree, coins return to the wallet, and access is revoked.</Typography.Paragraph>
+        <Form layout="vertical" onFinish={(v) => refund.mutate({ id: refundFor._id, reason: v.reason }, { onSuccess: () => setRefundFor(null) })}>
+          <Form.Item name="reason" label="Reason" rules={[{ required: true }]}><Input.TextArea rows={2} /></Form.Item>
+          <Button danger type="primary" htmlType="submit" loading={refund.isPending}>Refund</Button>
+        </Form>
+      </Modal>
+    </Card>
+  );
+}
+
+const PLACEMENTS: [string, string, boolean][] = [
+  ['home_banner', 'Home screen banner', false], ['discovery_native', 'Exam discovery native (every N cards)', true],
+  ['package_native', 'Package listing native (every N cards)', true], ['result_banner', 'Result page banner', false],
+];
+
+export function AdsPage() {
+  const { data: stats } = useGet<any>('/admin/ads/stats');
+  const byDate = Object.values((stats?.rows ?? []).reduce((acc: any, r: any) => {
+    acc[r.date] ??= { date: r.date, impressions: 0, clicks: 0 };
+    acc[r.date].impressions += r.impressions;
+    acc[r.date].clicks += r.clicks;
+    return acc;
+  }, {}));
+  return (
+    <Space direction="vertical" size="large" style={{ width: '100%' }}>
+      <Row gutter={[16, 16]}>
+        {[['Impressions (30d)', stats?.impressions], ['Clicks', stats?.clicks], ['Rewarded ads watched', stats?.rewardedCompletions], ['Estimated revenue', inr(stats?.estimatedRevenueInr)]].map(([t, v]) => (
+          <Col key={t} xs={12} md={6}><Card><Statistic title={t} value={v ?? 0} /></Card></Col>
+        ))}
+        <Col xs={24}><Card title="Ad impressions"><SeriesChart data={byDate as any[]} keys={[{ key: 'impressions', label: 'Impressions' }, { key: 'clicks', label: 'Clicks' }]} /></Card></Col>
+      </Row>
+      <SettingsForm settingKey="ads" title="Ad placements" extra={<Typography.Text type="secondary">Never shown during exams or on instructions. Ad-free plans hide all ads.</Typography.Text>}>
+        <Row gutter={16}>
+          {PLACEMENTS.map(([key, label, everyN]) => (
+            <Col xs={24} md={12} key={key}>
+              <Card size="small" title={label} style={{ marginBottom: 12 }}>
+                <Space>
+                  <Form.Item name={['placements', key, 'enabled']} label="Enabled" valuePropName="checked"><Switch /></Form.Item>
+                  {everyN && <Form.Item name={['placements', key, 'everyN']} label="Every N cards"><InputNumber min={2} /></Form.Item>}
+                </Space>
+              </Card>
+            </Col>
+          ))}
+          <Col xs={24} md={12}>
+            <Card size="small" title="Rewarded ads (optional, wallet screen)" style={{ marginBottom: 12 }}>
+              <Space wrap>
+                <Form.Item name={['placements', 'rewarded', 'enabled']} label="Enabled" valuePropName="checked"><Switch /></Form.Item>
+                <Form.Item name={['placements', 'rewarded', 'coins']} label="Coins per ad"><InputNumber min={0} /></Form.Item>
+                <Form.Item name={['placements', 'rewarded', 'dailyLimit']} label="Daily limit"><InputNumber min={0} /></Form.Item>
+              </Space>
+            </Card>
+          </Col>
+          <Col xs={24} md={12}><Form.Item name="estimatedEcpmInr" label="Estimated eCPM (₹) for revenue reports"><InputNumber min={0} /></Form.Item></Col>
+          {(['android', 'ios'] as const).map((p) => (
+            <Col xs={24} md={12} key={p}>
+              <Card size="small" title={`AdMob unit IDs — ${p}`}>
+                {['banner', 'native', 'rewarded'].map((k) => <Form.Item key={k} name={['unitIds', p, k]} label={k}><Input placeholder="ca-app-pub-…/…" /></Form.Item>)}
+              </Card>
+            </Col>
+          ))}
+        </Row>
+      </SettingsForm>
+    </Space>
+  );
+}

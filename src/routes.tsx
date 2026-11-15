@@ -1,0 +1,61 @@
+import { ReactElement } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { Result, Spin } from 'antd';
+import { useAuth } from './auth/AuthContext';
+import { AppLayout } from './layout/AppLayout';
+import { LoginPage } from './pages/LoginPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { CatalogPage, SubjectsPage } from './pages/CatalogPages';
+import { QuestionsPage } from './pages/QuestionsPage';
+import { ExamsPage, ExamBuilderPage } from './pages/ExamPages';
+import { PackagesPage, PlansPage, FeaturesPage, OrdersPage, AdsPage } from './pages/MonetisationPages';
+import { WalletPage, CoinsPage, GiftCardsPage, LeaderboardsPage, ReferralsPage } from './pages/RewardPages';
+import { StudentsPage } from './pages/StudentsPage';
+import { NotificationsPage, SupportPage, CmsPage, FlashcardsPage } from './pages/EngagementPages';
+import { ReportsPage } from './pages/ReportsPage';
+import { SettingsPage, AdminsPage, AuditPage } from './pages/AdminPages';
+
+function Guard({ perm, children }: { perm?: string; children: ReactElement }) {
+  const { can } = useAuth();
+  return !perm || can(perm) ? children : <Result status="403" title="No access" subTitle="Your role does not include this section." />;
+}
+
+export function AppRoutes() {
+  const { user, loading } = useAuth();
+  if (loading) return <Spin fullscreen />;
+  if (!user) return <Routes><Route path="*" element={<LoginPage />} /></Routes>;
+  const g = (perm: string, el: ReactElement) => <Guard perm={perm}>{el}</Guard>;
+  return (
+    <Routes>
+      <Route path="/login" element={<Navigate to="/" replace />} />
+      <Route element={<AppLayout />}>
+        <Route index element={g('dashboard.view', <DashboardPage />)} />
+        <Route path="catalog" element={g('catalog.manage', <CatalogPage />)} />
+        <Route path="subjects" element={g('catalog.manage', <SubjectsPage />)} />
+        <Route path="questions" element={g('questions.manage', <QuestionsPage />)} />
+        <Route path="exams" element={g('exams.manage', <ExamsPage />)} />
+        <Route path="exams/:id" element={g('exams.manage', <ExamBuilderPage />)} />
+        <Route path="flashcards" element={g('flashcards.manage', <FlashcardsPage />)} />
+        <Route path="packages" element={g('packages.manage', <PackagesPage />)} />
+        <Route path="plans" element={g('subscriptions.manage', <PlansPage />)} />
+        <Route path="features" element={g('features.manage', <FeaturesPage />)} />
+        <Route path="orders" element={g('payments.manage', <OrdersPage />)} />
+        <Route path="ads" element={g('ads.manage', <AdsPage />)} />
+        <Route path="wallet" element={g('wallet.manage', <WalletPage />)} />
+        <Route path="coins" element={g('coins.manage', <CoinsPage />)} />
+        <Route path="gift-cards" element={g('giftcards.manage', <GiftCardsPage />)} />
+        <Route path="leaderboards" element={g('leaderboards.manage', <LeaderboardsPage />)} />
+        <Route path="referrals" element={g('referrals.manage', <ReferralsPage />)} />
+        <Route path="students" element={g('students.view', <StudentsPage />)} />
+        <Route path="notifications" element={g('notifications.manage', <NotificationsPage />)} />
+        <Route path="support" element={g('support.manage', <SupportPage />)} />
+        <Route path="reports" element={g('reports.view', <ReportsPage />)} />
+        <Route path="cms" element={g('cms.manage', <CmsPage />)} />
+        <Route path="settings" element={g('settings.manage', <SettingsPage />)} />
+        <Route path="admins" element={g('admins.manage', <AdminsPage />)} />
+        <Route path="audit" element={g('admins.manage', <AuditPage />)} />
+        <Route path="*" element={<Result status="404" title="Page not found" />} />
+      </Route>
+    </Routes>
+  );
+}

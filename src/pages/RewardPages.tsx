@@ -1,0 +1,299 @@
+import { useState } from 'react';
+import { Alert, Avatar, Button, Card, Col, DatePicker, Form, Input, InputNumber, List, Modal, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd';
+import { patch, post, useAction, useGet } from '../api/hooks';
+import { ResourcePage } from '../components/ResourcePage';
+import { RemoteSelect } from '../components/FormFields';
+import { SettingsForm } from '../components/SettingsForm';
+import { fmtDate, inr, StatusTag, yesNo } from '../components/common';
+
+const TXN_TYPES = ['exam_reward', 'leaderboard_reward', 'competition_reward', 'streak_reward', 'referral_reward', 'rewarded_ad', 'gift', 'package_purchase', 'exam_purchase', 'subscription_purchase', 'admin_adjustment', 'refund'];
+
+export function AdjustModal({ userId, open, onClose }: { userId: string; open: boolean; onClose: () => void }) {
+  const [key] = useState(() => crypto.randomUUID());
+  const adjust = useAction((v: any) => post(`/admin/wallets/${userId}/adjust`, { ...v, idempotencyKey: key }), { success: 'Wallet adjusted', invalidate: ['/admin/wallet', '/admin/students'] });
+  return (
+    <Modal open={open} onCancel={onClose} footer={null} title="Adjust coins" destroyOnHidden>
+      <Form layout="vertical" onFinish={(v) => adjust.mutate(v, { onSuccess: onClose })}>
+        <Form.Item name="amount" label="Coins (+ to add, − to deduct)" rules={[{ required: true }, { validator: (_, v) => (v ? Promise.resolve() : Promise.reject(new Error('Cannot be 0'))) }]}><InputNumber style={{ width: '100%' }} /></Form.Item>
+        <Form.Item name="note" label="Reason (recorded in the ledger)" rules={[{ required: true }]}><Input /></Form.Item>
+        <Button type="primary" htmlType="submit" loading={adjust.isPending}>Apply</Button>
+      </Form>
+    </Modal>
+  );
+}
+
+export function WalletPage() {
+  const [filters, setFilters] = useState<Record<string, any>>({});
+  const [page, setPage] = useState(1);
+  const [adjustFor, setAdjustFor] = useState<string | null>(null);
+  const { data, isLoading } = useGet<any>('/admin/wallet-transactions', { ...filters, page, limit: 25 });
+  return (
+    <Card title={<Typography.Title level={4} style={{ margin: 0 }}>Wallet ledger</Typography.Title>}>
+      <Typography.Paragraph type="secondary">Every coin movement, append-only. Coins cannot be withdrawn, transferred or converted to cash.</Typography.Paragraph>
+      <Space wrap style={{ marginBottom: 16 }}>
+        <RemoteSelect url="/admin/students" labelKey="email" placeholder="Student" style={{ width: 260 }} onChange={(userId) => setFilters({ ...filters, userId })} />
+        <Select placeholder="Type" allowClear style={{ width: 200 }} options={TXN_TYPES.map((v) => ({ value: v, label: v.replace(/_/g, ' ') }))} onChange={(type) => setFilters({ ...filters, type })} />
+        {filters.userId && <Button onClick={() => setAdjustFor(filters.userId)}>Adjust this wallet</Button>}
+      </Space>
+      <Table rowKey="_id" loading={isLoading} dataSource={data?.items ?? []} scroll={{ x: true }} pagination={{ current: page, total: data?.total, pageSize: 25, onChange: setPage }}
+        columns={[
+          { title: 'Date', render: (_, t: any) => fmtDate(t.createdAt) }, { title: 'Student', render: (_, t: any) => t.userId?.email },
+          { title: 'Type', dataIndex: 'type', render: (v) => <Tag>{v.replace(/_/g, ' ')}</Tag> },
+          { title: 'Coins', dataIndex: 'amount', render: (a) => <Typography.Text type={a > 0 ? 'success' : 'danger'}>{a > 0 ? '+' : ''}{a}</Typography.Text> },
+          { title: 'Balance after', dataIndex: 'balanceAfter' }, { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag s={s} /> },
+          { title: 'Rate', render: (_, t: any) => t.conversion ? `v${t.conversion.version}: ${t.conversion.coins} = ${inr(t.conversion.inr)}` : '—' },
+          { title: 'Reference', render: (_, t: any) => t.note ?? t.referenceId },
+        ]} />
+      {adjustFor && <AdjustModal userId={adjustFor} open onClose={() => setAdjustFor(null)} />}
+    </Card>
+  );
+}
+
+export function CoinsPage() {
+  const { data: conversions } = useGet<any[]>('/admin/coin-conversions');
+  const add = useAction((v: any) => post('/admin/coin-conversions', v), { success: 'New conversion version created', invalidate: ['/admin/coin-conversions'] });
+  return (
+    <Row gutter={[16, 16]}>
+      <Col xs={24} xl={14}>
+        <SettingsForm settingKey="coinRules" title="Coin earning rules">
+          <Form.Item name="mode" label="Reward mode" help="Best: only the highest applicable reward. Combined: completion + the best achievement. Prevents stacking exploits.">
+            <Select options={[{ value: 'best', label: 'Best applicable rule' }, { value: 'combined', label: 'Completion + best achievement' }]} />
+          </Form.Item>
+          <Row gutter={12}>
+            <Col span={12}><Form.Item name="completion" label="Complete an exam"><InputNumber min={0} /></Form.Item></Col>
+            <Col span={12}><Form.Item name="dailyLoginStreak" label="Daily login streak"><InputNumber min={0} /></Form.Item></Col>
+          </Row>
+          <Form.Item name="firstAttemptOnly" label="Only the first attempt of an exam earns coins" valuePropName="checked"><Switch /></Form.Item>
+          <Form.Item label="Score tiers">
+            <Form.List name="scoreTiers">{(items, { add: addTier, remove }) => (<>
+              {items.map((it) => (
+                <Space key={it.key}>
+                  <Form.Item name={[it.name, 'minPercent']} label="Score ≥ %"><InputNumber min={0} max={100} /></Form.Item>
+                  <Form.Item name={[it.name, 'coins']} label="Coins"><InputNumber min={0} /></Form.Item>
+                  <Button danger size="small" onClick={() => remove(it.name)}>Remove</Button>
+                </Space>
+              ))}
+              <Button type="dashed" onClick={() => addTier({ minPercent: 50, coins: 5 })}>Add tier</Button>
+            </>)}</Form.List>
+          </Form.Item>
+          <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Weekly/monthly leaderboard rewards live under Leaderboards; grade-based coins under Settings → Grades; referral and rewarded-ad coins in their own sections." />
+        </SettingsForm>
+      </Col>
+      <Col xs={24} xl={10}>
+        <Card title="Coin conversion (versioned)">
+          <Typography.Paragraph type="secondary">A new rate never changes the value of coins already used — each transaction keeps the rate it was made with.</Typography.Paragraph>
+          <Form layout="inline" onFinish={(v) => add.mutate(v)} style={{ marginBottom: 16 }}>
+            <Form.Item name="coins" rules={[{ required: true }]}><InputNumber min={1} placeholder="Coins" /></Form.Item>
+            <Form.Item>=</Form.Item>
+            <Form.Item name="inr" rules={[{ required: true }]}><InputNumber min={0.01} placeholder="₹" /></Form.Item>
+            <Button type="primary" htmlType="submit" loading={add.isPending}>Add version</Button>
+          </Form>
+          <List dataSource={conversions ?? []} renderItem={(c: any, i) => <List.Item>v{c.version}: {c.coins} coins = {inr(c.inr)} {i === 0 && <Tag color="green">current</Tag>}<span style={{ opacity: 0.6 }}>{fmtDate(c.createdAt)}</span></List.Item>} />
+        </Card>
+      </Col>
+    </Row>
+  );
+}
+
+function CampaignModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const create = useAction((v: any) => post('/admin/gift-cards/campaign', { ...v, expiresAt: v.expiresAt?.toISOString() }), { success: 'Campaign created', invalidate: ['/admin/gift-cards'] });
+  return (
+    <Modal open={open} onCancel={onClose} footer={null} title="Bulk gift campaign" destroyOnHidden>
+      <Form layout="vertical" onFinish={(v) => create.mutate(v, { onSuccess: onClose })} initialValues={{ count: 100, coins: 100, maxRedemptions: 1 }}>
+        <Form.Item name="campaign" label="Campaign name" rules={[{ required: true }]}><Input /></Form.Item>
+        <Form.Item name="partnerName" label="Coaching institute / partner (optional)"><Input /></Form.Item>
+        <Space wrap>
+          <Form.Item name="count" label="Number of codes" rules={[{ required: true }]}><InputNumber min={1} max={10000} /></Form.Item>
+          <Form.Item name="coins" label="Coins per code" rules={[{ required: true }]}><InputNumber min={1} /></Form.Item>
+          <Form.Item name="maxRedemptions" label="Uses per code"><InputNumber min={1} /></Form.Item>
+          <Form.Item name="prefix" label="Prefix"><Input maxLength={8} style={{ width: 120 }} /></Form.Item>
+        </Space>
+        <Form.Item name="expiresAt" label="Expires"><DatePicker showTime /></Form.Item>
+        <Form.Item name="assignedUserIds" label="Restrict to students (optional)"><RemoteSelect url="/admin/students" labelKey="email" multiple /></Form.Item>
+        <Form.Item name="notify" label="Notify those students" valuePropName="checked"><Switch /></Form.Item>
+        <Button type="primary" htmlType="submit" loading={create.isPending}>Create</Button>
+      </Form>
+    </Modal>
+  );
+}
+
+export function GiftCardsPage() {
+  const [campaignOpen, setCampaignOpen] = useState(false);
+  const [sendFor, setSendFor] = useState<any>(null);
+  const { data: campaigns } = useGet<any[]>('/admin/gift-cards/campaigns');
+  const send = useAction((v: any) => post(`/admin/gift-cards/${sendFor._id}/send`, v), { success: 'Sent', invalidate: ['/admin/gift-cards'] });
+  return (
+    <Tabs items={[
+      {
+        key: 'codes', label: 'Gift codes', children: (
+          <>
+            <ResourcePage cfg={{
+              title: 'Gift codes', listUrl: '/admin/gift-cards', createUrl: '/admin/gift-cards', createLabel: 'New code',
+              toolbar: <Button onClick={() => setCampaignOpen(true)}>Bulk campaign</Button>,
+              columns: [
+                { title: 'Code', dataIndex: 'code', render: (c) => <Typography.Text copyable code>{c}</Typography.Text> }, { title: 'Campaign', dataIndex: 'campaign' },
+                { title: 'Partner', dataIndex: 'partnerName' }, { title: 'Coins', dataIndex: 'coins' },
+                { title: 'Used', render: (_, g: any) => `${g.redeemedCount} / ${g.maxRedemptions}` }, { title: 'Expires', render: (_, g: any) => fmtDate(g.expiresAt) },
+                { title: 'Restricted', render: (_, g: any) => (g.assignedUserIds?.length ? `${g.assignedUserIds.length} students` : 'Anyone') }, { title: 'Active', dataIndex: 'active', render: yesNo },
+              ],
+              rowActions: (g: any) => <Button size="small" onClick={() => setSendFor(g)}>Send</Button>,
+              fields: [
+                { name: 'code', label: 'Code (blank = random)', hideOnEdit: true }, { name: 'coins', label: 'Coins', type: 'number', required: true, hideOnEdit: true, min: 1 },
+                { name: 'campaign', label: 'Campaign', hideOnEdit: true }, { name: 'partnerName', label: 'Partner', hideOnEdit: true },
+                { name: 'maxRedemptions', label: 'Max redemptions', type: 'number', min: 1 }, { name: 'expiresAt', label: 'Expires', type: 'date' },
+                { name: 'active', label: 'Active', type: 'switch' },
+              ],
+              toPayload: (v, editing) => (editing ? { active: v.active, expiresAt: v.expiresAt, maxRedemptions: v.maxRedemptions } : v),
+            }} />
+            <CampaignModal open={campaignOpen} onClose={() => setCampaignOpen(false)} />
+            <Modal open={!!sendFor} onCancel={() => setSendFor(null)} footer={null} title={`Send ${sendFor?.code}`} destroyOnHidden>
+              <Form layout="vertical" onFinish={(v) => send.mutate(v, { onSuccess: () => setSendFor(null) })}>
+                <Form.Item name="userIds" label="Students" rules={[{ required: true }]}><RemoteSelect url="/admin/students" labelKey="email" multiple /></Form.Item>
+                <Button type="primary" htmlType="submit" loading={send.isPending}>Send (in-app + push)</Button>
+              </Form>
+            </Modal>
+          </>
+        ),
+      },
+      { key: 'campaigns', label: 'Campaigns', children: <Card><Table rowKey="_id" dataSource={campaigns ?? []} columns={[{ title: 'Campaign', dataIndex: '_id' }, { title: 'Codes', dataIndex: 'codes' }, { title: 'Coins each', dataIndex: 'coins' }, { title: 'Redeemed', dataIndex: 'redeemed' }, { title: 'Created', render: (_, c: any) => fmtDate(c.createdAt) }]} /></Card> },
+      {
+        key: 'history', label: 'Redemption history', children: (
+          <ResourcePage cfg={{ title: 'Redemptions', listUrl: '/admin/gift-redemptions', fields: [], createUrl: '', columns: [
+            { title: 'Date', render: (_, r: any) => fmtDate(r.createdAt) }, { title: 'Student', render: (_, r: any) => r.userId?.email }, { title: 'Code', dataIndex: 'code' }, { title: 'Coins', dataIndex: 'coins' },
+          ] }} />
+        ),
+      },
+    ]} />
+  );
+}
+
+function BoardViewer() {
+  const [q, setQ] = useState<{ scope: string; scopeId?: string; period: string }>({ scope: 'global', period: 'weekly' });
+  const { data, isLoading } = useGet<any>(q.scope === 'global' || q.scopeId ? '/admin/leaderboards' : null, q);
+  return (
+    <Card title="Live leaderboard">
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Select value={q.scope} style={{ width: 160 }} onChange={(scope) => setQ({ ...q, scope, scopeId: undefined })} options={[{ value: 'global', label: 'Global' }, { value: 'node', label: 'Category / target' }, { value: 'subject', label: 'Subject' }, { value: 'exam', label: 'Single exam' }]} />
+        {q.scope === 'node' && <RemoteSelect url="/admin/catalog/tree" style={{ width: 260 }} onChange={(scopeId) => setQ({ ...q, scopeId })} />}
+        {q.scope === 'subject' && <RemoteSelect url="/admin/subjects" style={{ width: 200 }} onChange={(scopeId) => setQ({ ...q, scopeId })} />}
+        {q.scope === 'exam' && <RemoteSelect url="/admin/exams" labelKey="title" style={{ width: 260 }} onChange={(scopeId) => setQ({ ...q, scopeId })} />}
+        <Select value={q.period} style={{ width: 130 }} onChange={(period) => setQ({ ...q, period })} options={[{ value: 'weekly', label: 'This week' }, { value: 'monthly', label: 'This month' }, { value: 'all', label: 'All time' }]} />
+      </Space>
+      <Table rowKey="userId" size="small" loading={isLoading} dataSource={data?.entries ?? []} pagination={false} columns={[
+        { title: '#', dataIndex: 'rank', width: 50 }, { title: 'Student', render: (_, e: any) => <Space><Avatar src={e.photoUrl}>{e.name?.[0]}</Avatar>{e.name}</Space> },
+        { title: 'Score', dataIndex: 'score' }, { title: '%', dataIndex: 'percentage' }, { title: 'Accuracy', dataIndex: 'accuracy' }, { title: 'Tests', dataIndex: 'tests' },
+      ]} />
+    </Card>
+  );
+}
+
+const rewardList = (name: string, label: string) => (
+  <Form.Item label={label}>
+    <Form.List name={name}>{(items, { add, remove }) => (<>
+      {items.map((it) => (
+        <Space key={it.key} wrap>
+          <Form.Item name={[it.name, 'rankFrom']} label="From rank"><InputNumber min={1} /></Form.Item>
+          <Form.Item name={[it.name, 'rankTo']} label="To rank"><InputNumber min={1} /></Form.Item>
+          <Form.Item name={[it.name, 'coins']} label="Coins"><InputNumber min={0} /></Form.Item>
+          <Button size="small" danger onClick={() => remove(it.name)}>Remove</Button>
+        </Space>
+      ))}
+      <Button type="dashed" onClick={() => add({ rankFrom: 1, rankTo: 1, coins: 100 })}>Add reward band</Button>
+    </>)}</Form.List>
+  </Form.Item>
+);
+
+export function LeaderboardsPage() {
+  return (
+    <Tabs items={[
+      { key: 'board', label: 'Leaderboards', children: <BoardViewer /> },
+      {
+        key: 'competitions', label: 'Weekly competitions', children: (
+          <ResourcePage cfg={{
+            title: 'Competitions', listUrl: '/admin/competitions', createUrl: '/admin/competitions', deleteUrl: (r: any) => `/admin/competitions/${r._id}`, deleteLabel: 'Deactivate', drawerWidth: 640,
+            columns: [
+              { title: 'Title', dataIndex: 'title' }, { title: 'Starts', render: (_, c: any) => fmtDate(c.startAt) }, { title: 'Ends', render: (_, c: any) => fmtDate(c.endAt) },
+              { title: 'Exams', render: (_, c: any) => c.examIds.length }, { title: 'Rewards', render: (_, c: any) => c.rewards.map((r: any) => `#${r.rankFrom}-${r.rankTo}: ${r.coins}`).join(', ') },
+              { title: 'Settled', render: (_, c: any) => (c.settledAt ? fmtDate(c.settledAt) : <Tag>pending</Tag>) },
+            ],
+            fields: [
+              { name: 'title', label: 'Title', required: true }, { name: 'description', label: 'Description', type: 'textarea' },
+              { name: 'nodeId', label: 'Category', type: 'remote', remote: { url: '/admin/catalog/tree' } },
+              { name: 'examIds', label: 'Exams', type: 'remoteMulti', required: true, remote: { url: '/admin/exams', labelKey: 'title', params: { status: 'published', limit: 200 } } },
+              { name: 'startAt', label: 'Starts', type: 'date', required: true }, { name: 'endAt', label: 'Ends', type: 'date', required: true },
+              { name: 'rewards', label: 'Rewards', type: 'list', fields: [{ name: 'rankFrom', label: 'From', type: 'number', required: true, min: 1 }, { name: 'rankTo', label: 'To', type: 'number', required: true, min: 1 }, { name: 'coins', label: 'Coins', type: 'number', required: true, min: 0 }] },
+              { name: 'active', label: 'Active', type: 'switch' },
+            ],
+          }} />
+        ),
+      },
+      {
+        key: 'settings', label: 'Ranking & rewards', children: (
+          <SettingsForm settingKey="leaderboard" title="Ranking configuration">
+            <Form.Item name="metric" label="Primary ranking metric"><Select options={[{ value: 'totalScore', label: 'Total score' }, { value: 'avgPercentage', label: 'Percentage' }, { value: 'avgAccuracy', label: 'Accuracy' }]} /></Form.Item>
+            <Form.Item name="tieBreakers" label="Tie-breakers (in order)" help="Accuracy and marks should come before speed.">
+              <Select mode="multiple" options={[{ value: 'accuracy', label: 'Accuracy (higher first)' }, { value: 'percentage', label: 'Percentage' }, { value: 'score', label: 'Score' }, { value: 'timeTaken', label: 'Completion time (faster first)' }, { value: 'submittedAt', label: 'Earlier submission' }]} />
+            </Form.Item>
+            <Form.Item name="size" label="Entries shown"><InputNumber min={10} max={500} /></Form.Item>
+            {rewardList('weeklyRewards', 'Weekly leaderboard winners (global)')}
+            {rewardList('monthlyRewards', 'Monthly leaderboard winners (global)')}
+          </SettingsForm>
+        ),
+      },
+    ]} />
+  );
+}
+
+function PartnerCommissions({ partner }: { partner: any }) {
+  const { data } = useGet<any>(`/admin/partners/${partner._id}/commissions`, { limit: 100 });
+  const mark = useAction((v: { id: string; status: string }) => patch(`/admin/partner-commissions/${v.id}`, { status: v.status }), { success: 'Updated', invalidate: ['/admin/partners'] });
+  return <Table size="small" rowKey="_id" dataSource={data?.items ?? []} pagination={false} columns={[
+    { title: 'Date', render: (_, c: any) => fmtDate(c.createdAt) }, { title: 'Student', render: (_, c: any) => c.userId?.email },
+    { title: 'Order ₹', dataIndex: 'orderAmountInr' }, { title: 'Commission ₹', dataIndex: 'commissionInr' }, { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag s={s} /> },
+    { title: '', render: (_, c: any) => c.status === 'pending' && <Button size="small" onClick={() => mark.mutate({ id: c._id, status: 'paid' })}>Mark paid</Button> },
+  ]} />;
+}
+
+export function ReferralsPage() {
+  return (
+    <Tabs items={[
+      {
+        key: 'partners', label: 'Coaching partners', children: (
+          <ResourcePage cfg={{
+            title: 'Partners', description: 'Students who sign up with a partner code earn the partner a commission on their purchases.',
+            listUrl: '/admin/partners', createUrl: '/admin/partners',
+            columns: [
+              { title: 'Partner', render: (_, p: any) => <details><summary style={{ cursor: 'pointer' }}>{p.name}</summary><PartnerCommissions partner={p} /></details> },
+              { title: 'Code', dataIndex: 'code', render: (c) => <Typography.Text code copyable>{c}</Typography.Text> }, { title: 'Commission', render: (_, p: any) => `${p.commissionPercent}%` },
+              { title: 'Students', dataIndex: 'students' }, { title: 'Revenue', render: (_, p: any) => inr(p.revenueInr) }, { title: 'Commission due', render: (_, p: any) => inr(p.pendingInr) },
+              { title: 'Active', dataIndex: 'active', render: yesNo },
+            ],
+            fields: [
+              { name: 'name', label: 'Name', required: true }, { name: 'contactEmail', label: 'Contact email' }, { name: 'code', label: 'Referral code', required: true },
+              { name: 'commissionPercent', label: 'Commission %', type: 'number', required: true, min: 0 }, { name: 'active', label: 'Active', type: 'switch' },
+            ],
+            toPayload: ({ students: _s, revenueInr: _r, commissionInr: _c, pendingInr: _p, ...v }: any) => v,
+          }} />
+        ),
+      },
+      {
+        key: 'referrals', label: 'Student referrals', children: (
+          <ResourcePage cfg={{ title: 'Referrals', listUrl: '/admin/referrals', createUrl: '', fields: [], columns: [
+            { title: 'Date', render: (_, r: any) => fmtDate(r.createdAt) }, { title: 'Referrer', render: (_, r: any) => r.referrerId?.email }, { title: 'Friend', render: (_, r: any) => r.refereeId?.email },
+            { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag s={s} /> }, { title: 'Coins (referrer / friend)', render: (_, r: any) => (r.status === 'qualified' ? `${r.referrerCoins} / ${r.refereeCoins}` : '—') },
+          ] }} />
+        ),
+      },
+      {
+        key: 'settings', label: 'Referral rewards', children: (
+          <SettingsForm settingKey="referral" title="Referral rewards">
+            <Form.Item name="enabled" label="Enabled" valuePropName="checked"><Switch /></Form.Item>
+            <Form.Item name="referrerCoins" label="Coins for the referrer"><InputNumber min={0} /></Form.Item>
+            <Form.Item name="refereeCoins" label="Coins for the new student"><InputNumber min={0} /></Form.Item>
+            <Form.Item name="qualifyOn" label="Reward when the friend…"><Select options={[{ value: 'registration', label: 'registers' }, { value: 'first_exam', label: 'completes the first exam' }, { value: 'first_purchase', label: 'makes the first purchase' }]} /></Form.Item>
+          </SettingsForm>
+        ),
+      },
+    ]} />
+  );
+}
