@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, Card, Col, Drawer, Form, Input, List, Radio, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd';
 import { patch, post, put, useAction, useGet } from '../api/hooks';
-import { api } from '../api/client';
+import { api, API_URL } from '../api/client';
 import { RemoteSelect } from '../components/FormFields';
 import { ResourcePage } from '../components/ResourcePage';
 import { fmtDate, StatusTag, yesNo } from '../components/common';
@@ -49,11 +49,14 @@ function TicketDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     <Drawer open onClose={onClose} width={Math.min(640, window.innerWidth)} title={data?.subject}
       extra={<Select value={data?.status} style={{ width: 140 }} onChange={(s) => setStatus.mutate(s)} options={['open', 'in_progress', 'resolved', 'closed'].map((v) => ({ value: v, label: v.replace('_', ' ') }))} />}>
       {data && <>
-        <Typography.Paragraph type="secondary">{data.userId?.name} · {data.userId?.email} · {data.userId?.phone ?? ''} · <Tag>{data.category}</Tag></Typography.Paragraph>
+        <Typography.Paragraph type="secondary">{data.userId?.name} · {data.userId?.email} · {data.userId?.phone ?? ''} · <Tag>{data.category}</Tag>{data.orderRef && <> · Order <Typography.Text code copyable>{data.orderRef}</Typography.Text></>}</Typography.Paragraph>
         <List dataSource={data.messages} renderItem={(m: any) => (
           <List.Item style={{ justifyContent: m.author === 'admin' ? 'flex-end' : 'flex-start', border: 0 }}>
             <Card size="small" style={{ maxWidth: '80%', background: m.author === 'admin' ? 'rgba(55,48,163,0.08)' : undefined }}>
               <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
+              {(m.attachments ?? []).map((u: string) => (
+                <a key={u} href={u.startsWith('/') ? API_URL.replace(/\/api\/v1$/, '') + u : u} target="_blank" rel="noreferrer" style={{ display: 'block', marginTop: 6 }}>View attachment</a>
+              ))}
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>{m.author} · {fmtDate(m.at)}</Typography.Text>
             </Card>
           </List.Item>
