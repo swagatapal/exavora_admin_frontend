@@ -7,6 +7,7 @@ import { CopyOutlined, EyeOutlined, MinusCircleOutlined, PlusOutlined } from '@a
 import dayjs from 'dayjs';
 import { del, patch, post, useAction, useGet } from '../api/hooks';
 import { RemoteSelect } from '../components/FormFields';
+import { ResourcePage } from '../components/ResourcePage';
 import { RichPreview } from '../components/RichPreview';
 import { fmtDate, inr, StatusTag } from '../components/common';
 
@@ -42,7 +43,7 @@ export function ExamsPage() {
           { title: 'Type', dataIndex: 'examType', render: (t) => EXAM_TYPES.find((x) => x.value === t)?.label },
           { title: 'Mode', dataIndex: 'mode' },
           { title: 'Qs / Marks', render: (_, e: any) => `${e.totalQuestions} / ${e.totalMarks}` },
-          { title: 'Access', render: (_, e: any) => e.access === 'paid' ? <Tag color="gold">{inr(e.priceInr)} · {e.coinPrice} coins</Tag> : <Tag color={e.access === 'premium' ? 'purple' : 'green'}>{e.access}</Tag> },
+          { title: 'Access', render: (_, e: any) => <>{e.access === 'paid' ? <Tag color="gold">{inr(e.priceInr)} · {e.coinPrice} coins</Tag> : <Tag color={e.access === 'premium' ? 'purple' : 'green'}>{e.access}</Tag>}{e.visibility === 'package' && <Tag color="blue">package only</Tag>}{e.visibility === 'daily_practice' && <Tag color="cyan">daily practice only</Tag>}{e.visibility === 'tournament' && <Tag color="orange">tournament only</Tag>}</> },
           { title: 'Rating', render: (_, e: any) => e.ratingCount ? `${e.ratingAvg}★ (${e.ratingCount})` : '—' },
           { title: 'Attempts', dataIndex: 'attemptCount' },
           { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag s={s} /> },
@@ -116,6 +117,13 @@ function PreviewDrawer({ id, open, onClose }: { id: string; open: boolean; onClo
   );
 }
 
+const VISIBILITY_HELP: Record<string, string> = {
+  all: 'Shown in Explore, search and Home.',
+  package: 'Hidden from Explore, search and Home. Students reach it through a package; it cannot be bought alone.',
+  daily_practice: 'Hidden from Explore, search and Home. Students open it only from a Daily practice challenge. Keep it Free so everyone can start it.',
+  tournament: 'Hidden from Explore, search and Home. Students open it from a tournament, and only after that tournament starts. Use a new test for each tournament: only a first attempt is ranked.',
+};
+
 export function ExamBuilderPage() {
   const { id } = useParams();
   const isNew = id === 'new';
@@ -128,11 +136,12 @@ export function ExamBuilderPage() {
   const { data: cfg } = useGet<any>('/config/app');
   const paperType = Form.useWatch('paperType', form) ?? 'fixed';
   const access = Form.useWatch('access', form);
+  const visibility: string | undefined = Form.useWatch('visibility', form);
   const resultVisibility = Form.useWatch('resultVisibility', form);
 
   useEffect(() => {
-    if (exam) form.setFieldsValue({ ...exam, resultAt: exam.resultAt && dayjs(exam.resultAt), scheduledAt: exam.scheduledAt && dayjs(exam.scheduledAt), availableUntil: exam.availableUntil && dayjs(exam.availableUntil) });
-    else if (isNew) form.setFieldsValue({ examType: 'full_mock', mode: 'competitive', paperType: 'fixed', languages: ['en'], durationMin: 60, questionOrder: 'sequential', optionOrder: 'fixed', attemptLimit: 0, resultVisibility: 'immediate', allowSectionSwitch: true, access: 'free', difficulty: 'mixed', sections: [{ name: 'Section 1', positiveMarks: 4, negativeMarks: 1, unansweredMarks: 0, questionIds: [], rules: [] }] });
+    if (exam) form.setFieldsValue({ ...exam, visibility: exam.visibility ?? 'all', resultAt: exam.resultAt && dayjs(exam.resultAt), scheduledAt: exam.scheduledAt && dayjs(exam.scheduledAt), availableUntil: exam.availableUntil && dayjs(exam.availableUntil) });
+    else if (isNew) form.setFieldsValue({ examType: 'full_mock', mode: 'competitive', paperType: 'fixed', languages: ['en'], durationMin: 60, questionOrder: 'sequential', optionOrder: 'fixed', attemptLimit: 0, resultVisibility: 'immediate', allowSectionSwitch: true, access: 'free', visibility: 'all', difficulty: 'mixed', sections: [{ name: 'Section 1', positiveMarks: 4, negativeMarks: 1, unansweredMarks: 0, questionIds: [], rules: [] }] });
   }, [exam, isNew, form]);
 
   const save = useAction((v: any) => (isNew ? post('/admin/exams', v) : patch(`/admin/exams/${id}`, v)), { success: 'Saved', invalidate: ['/admin/exams'] });
@@ -182,6 +191,11 @@ export function ExamBuilderPage() {
             {resultVisibility === 'scheduled' && <Col xs={12} md={6}><Form.Item name="resultAt" label="Result publish time" rules={[{ required: true }]}><DatePicker showTime style={{ width: '100%' }} /></Form.Item></Col>}
             <Col xs={12} md={6}><Form.Item name="allowSectionSwitch" label="Allow section switching" valuePropName="checked"><Switch /></Form.Item></Col>
             <Col xs={12} md={6}><Form.Item name="access" label="Access"><Select options={[{ value: 'free', label: 'Free' }, { value: 'paid', label: 'Paid' }, { value: 'premium', label: 'Premium-exclusive' }]} /></Form.Item></Col>
+            <Col xs={12} md={6}>
+              <Form.Item name="visibility" label="Where students see it" extra={VISIBILITY_HELP[visibility ?? 'all']}>
+                <Select options={[{ value: 'all', label: 'Everywhere' }, { value: 'package', label: 'Only inside packages' }, { value: 'daily_practice', label: 'Only in Daily practice' }, { value: 'tournament', label: 'Only in tournaments' }]} />
+              </Form.Item>
+            </Col>
             {access === 'paid' && <>
               <Col xs={12} md={6}><Form.Item name="priceInr" label="Price (₹)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
               <Col xs={12} md={6}><Form.Item name="coinPrice" label="Coin price"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
@@ -256,3 +270,33 @@ export function ExamBuilderPage() {
   );
 }
 
+
+/** Daily practice challenges: a test shown for a day (or every day) to students of chosen categories. */
+export function DailyPracticePage() {
+  return (
+    <ResourcePage cfg={{
+      title: 'Daily practice challenges',
+      description: 'Shown on students’ home screens. A category reaches every exam inside it; leave categories empty for everyone. Multiple challenges per day are allowed.',
+      listUrl: '/admin/daily-practice', drawerWidth: 640, permission: 'exams.manage', createLabel: 'New challenge',
+      columns: [
+        { title: 'Title', dataIndex: 'title' },
+        { title: 'Test', render: (_, d: any) => d.examId?.title ?? '—' },
+        { title: 'Categories', render: (_, d: any) => (d.nodeIds?.length ? d.nodeIds.map((n: any) => <Tag key={n._id}>{n.name}</Tag>) : <Tag color="green">Everyone</Tag>) },
+        { title: 'Date', render: (_, d: any) => d.date ?? <Tag color="blue">Every day</Tag> },
+        { title: 'Coins', dataIndex: 'coins' },
+        { title: 'Active', render: (_, d: any) => (d.active ? <Tag color="green">yes</Tag> : <Tag>no</Tag>) },
+      ],
+      fields: [
+        { name: 'title', label: 'Title', required: true },
+        { name: 'description', label: 'Description', type: 'textarea' },
+        { name: 'examId', label: 'Test', type: 'remote', required: true, help: 'Any published test works. To keep it out of Explore, search and Home, set the test to "Only in Daily practice" (and Free).', remote: { url: '/admin/exams', labelKey: 'title', params: { status: 'published', limit: 200 } } },
+        { name: 'nodeIds', label: 'Categories (empty = everyone)', type: 'remoteMulti', remote: { url: '/admin/catalog/tree' } },
+        { name: 'date', label: 'Date (empty = every day)', type: 'day', span: 'half' },
+        { name: 'coins', label: 'Coins on completion', type: 'number', min: 0, span: 'half' },
+        { name: 'order', label: 'Order', type: 'number', span: 'half' },
+        { name: 'active', label: 'Active', type: 'switch', span: 'half' },
+      ],
+      toForm: (d: any) => ({ ...d, examId: d.examId?._id ?? d.examId, nodeIds: (d.nodeIds ?? []).map((n: any) => n._id ?? n) }),
+    }} />
+  );
+}

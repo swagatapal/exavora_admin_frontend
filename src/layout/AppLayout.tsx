@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { Avatar, Button, Dropdown, Grid, Layout, Menu, Space, Typography } from 'antd';
 import {
-  AppstoreOutlined, AuditOutlined, BankOutlined, BellOutlined, BookOutlined, CrownOutlined, DashboardOutlined, FileTextOutlined,
+  AppstoreOutlined, CalendarOutlined, DatabaseOutlined, AuditOutlined, BankOutlined, BellOutlined, BookOutlined, CrownOutlined, DashboardOutlined, FileTextOutlined,
   FlagOutlined, GiftOutlined, LogoutOutlined, MenuOutlined, NotificationOutlined, PartitionOutlined, QuestionCircleOutlined,
   SettingOutlined, ShopOutlined, TeamOutlined, TrophyOutlined, UserOutlined, WalletOutlined, BarChartOutlined, CustomerServiceOutlined,
   ReadOutlined, ShareAltOutlined, SafetyOutlined,
@@ -17,6 +17,7 @@ export const NAV = [
     { key: '/questions', label: 'Question Bank', icon: <QuestionCircleOutlined />, perm: 'questions.manage' },
     { key: '/exams', label: 'Exams', icon: <FileTextOutlined />, perm: 'exams.manage' },
     { key: '/flashcards', label: 'Flashcards', icon: <ReadOutlined />, perm: 'flashcards.manage' },
+    { key: '/daily-practice', label: 'Daily practice', icon: <CalendarOutlined />, perm: 'exams.manage' },
   ] },
   { key: 'monetisation', label: 'Monetisation', icon: <ShopOutlined />, children: [
     { key: '/packages', label: 'Packages', icon: <ShopOutlined />, perm: 'packages.manage' },
@@ -39,6 +40,7 @@ export const NAV = [
   { key: '/cms', label: 'CMS', icon: <FileTextOutlined />, perm: 'cms.manage' },
   { key: 'admin', label: 'Administration', icon: <SafetyOutlined />, children: [
     { key: '/settings', label: 'Settings', icon: <SettingOutlined />, perm: 'settings.manage' },
+    { key: '/masters', label: 'Master data', icon: <DatabaseOutlined />, perm: 'settings.manage' },
     { key: '/admins', label: 'Admins & Roles', icon: <UserOutlined />, perm: 'admins.manage' },
     { key: '/audit', label: 'Audit Log', icon: <AuditOutlined />, perm: 'admins.manage' },
   ] },

@@ -6,7 +6,7 @@ import { api, errorMessage } from '../api/client';
 import { useGet } from '../api/hooks';
 
 export type FieldType =
-  | 'text' | 'textarea' | 'number' | 'switch' | 'select' | 'multiselect' | 'tags' | 'date' | 'remote' | 'remoteMulti' | 'image' | 'list' | 'password';
+  | 'text' | 'textarea' | 'number' | 'switch' | 'select' | 'multiselect' | 'tags' | 'date' | 'day' | 'remote' | 'remoteMulti' | 'image' | 'list' | 'password';
 
 export interface Field {
   name: string;
@@ -82,6 +82,7 @@ function control(f: Field) {
     case 'multiselect': return <Select mode="multiple" options={f.options} />;
     case 'tags': return <Select mode="tags" tokenSeparators={[',']} placeholder={f.placeholder ?? 'Type and press enter'} />;
     case 'date': return <DatePicker showTime style={{ width: '100%' }} />;
+    case 'day': return <DatePicker style={{ width: '100%' }} placeholder={f.placeholder} />;
     case 'remote': return <RemoteSelect {...f.remote!} placeholder={f.placeholder} />;
     case 'remoteMulti': return <RemoteSelect {...f.remote!} multiple placeholder={f.placeholder} />;
     case 'image': return <ImageInput />;
@@ -127,7 +128,7 @@ export function FieldItem({ f, prefix = [] }: { f: Field; prefix?: (string | num
 export function datesToForm(values: Record<string, any>, fields: Field[]) {
   const out = { ...values };
   for (const f of fields) {
-    if (f.type === 'date' && out[f.name]) out[f.name] = dayjs(out[f.name]);
+    if ((f.type === 'date' || f.type === 'day') && out[f.name]) out[f.name] = dayjs(out[f.name]);
   }
   return out;
 }
@@ -135,6 +136,8 @@ export function datesToPayload(values: Record<string, any>, fields: Field[]) {
   const out = { ...values };
   for (const f of fields) {
     if (f.type === 'date' && out[f.name]) out[f.name] = (out[f.name] as dayjs.Dayjs).toISOString();
+    // calendar day (no time zone shift): sent as YYYY-MM-DD, empty = null
+    if (f.type === 'day') out[f.name] = out[f.name] ? (out[f.name] as dayjs.Dayjs).format('YYYY-MM-DD') : null;
   }
   return out;
 }

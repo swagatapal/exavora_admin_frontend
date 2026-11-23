@@ -7,13 +7,13 @@ import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { CatalogPage, SubjectsPage } from './pages/CatalogPages';
 import { QuestionsPage } from './pages/QuestionsPage';
-import { ExamsPage, ExamBuilderPage } from './pages/ExamPages';
+import { ExamsPage, ExamBuilderPage, DailyPracticePage } from './pages/ExamPages';
 import { PackagesPage, PlansPage, FeaturesPage, OrdersPage, AdsPage } from './pages/MonetisationPages';
 import { WalletPage, CoinsPage, GiftCardsPage, LeaderboardsPage, ReferralsPage } from './pages/RewardPages';
 import { StudentsPage } from './pages/StudentsPage';
 import { NotificationsPage, SupportPage, CmsPage, FlashcardsPage } from './pages/EngagementPages';
 import { ReportsPage } from './pages/ReportsPage';
-import { SettingsPage, AdminsPage, AuditPage } from './pages/AdminPages';
+import { SettingsPage, AdminsPage, AuditPage, MastersPage } from './pages/AdminPages';
 
 function Guard({ perm, children }: { perm?: string; children: ReactElement }) {
   const { can } = useAuth();
@@ -36,6 +36,7 @@ export function AppRoutes() {
         <Route path="exams" element={g('exams.manage', <ExamsPage />)} />
         <Route path="exams/:id" element={g('exams.manage', <ExamBuilderPage />)} />
         <Route path="flashcards" element={g('flashcards.manage', <FlashcardsPage />)} />
+        <Route path="daily-practice" element={g('exams.manage', <DailyPracticePage />)} />
         <Route path="packages" element={g('packages.manage', <PackagesPage />)} />
         <Route path="plans" element={g('subscriptions.manage', <PlansPage />)} />
         <Route path="features" element={g('features.manage', <FeaturesPage />)} />
@@ -52,6 +53,7 @@ export function AppRoutes() {
         <Route path="reports" element={g('reports.view', <ReportsPage />)} />
         <Route path="cms" element={g('cms.manage', <CmsPage />)} />
         <Route path="settings" element={g('settings.manage', <SettingsPage />)} />
+        <Route path="masters" element={g('settings.manage', <MastersPage />)} />
         <Route path="admins" element={g('admins.manage', <AdminsPage />)} />
         <Route path="audit" element={g('admins.manage', <AuditPage />)} />
         <Route path="*" element={<Result status="404" title="Page not found" />} />

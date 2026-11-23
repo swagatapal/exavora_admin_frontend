@@ -1,9 +1,9 @@
-import { Card, Col, Form, Input, InputNumber, Row, Select, Space, Switch, Table, Tabs, Tag, Typography, Button } from 'antd';
-import { useGet } from '../api/hooks';
+import { Card, Col, Form, Input, InputNumber, List, Row, Select, Space, Switch, Table, Tabs, Tag, Typography, Button } from 'antd';
+import { put, useAction, useGet } from '../api/hooks';
 import { ResourcePage } from '../components/ResourcePage';
 import { SettingsForm } from '../components/SettingsForm';
 import { fmtDate, StatusTag } from '../components/common';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 export function SettingsPage() {
   return (
@@ -90,6 +90,48 @@ export function AuditPage() {
           { title: 'When', render: (_, l: any) => fmtDate(l.createdAt) }, { title: 'Admin', render: (_, l: any) => l.actorId?.email },
           { title: 'Action', dataIndex: 'action', render: (a) => <Tag>{a}</Tag> }, { title: 'Path', dataIndex: 'path' }, { title: 'IP', dataIndex: 'ip' },
         ]} />
+    </Card>
+  );
+}
+
+/** Master data maintained without a deploy. States feed the student profile's state picker. */
+export function MastersPage() {
+  const { data, isLoading } = useGet<any>('/admin/settings');
+  const [states, setStates] = useState<string[]>([]);
+  const [draft, setDraft] = useState('');
+  useEffect(() => { if (data?.masters?.states) setStates(data.masters.states); }, [data]);
+  const save = useAction((list: string[]) => put('/admin/settings/masters', { value: { ...data?.masters, states: list } }), { success: 'States saved', invalidate: ['/admin/settings'] });
+  const add = () => {
+    const name = draft.trim();
+    if (!name || states.some((s) => s.toLowerCase() === name.toLowerCase())) return;
+    setStates([...states, name]);
+    setDraft('');
+  };
+  const move = (i: number, d: number) => {
+    const next = [...states];
+    [next[i], next[i + d]] = [next[i + d], next[i]];
+    setStates(next);
+  };
+  return (
+    <Card title="Master data · States" loading={isLoading} extra={<Typography.Text type="secondary">{states.length} states / UTs</Typography.Text>}>
+      <Typography.Paragraph type="secondary">Students pick their state from this list in the app (sign-up setup and Edit profile). Order here is the order shown.</Typography.Paragraph>
+      <Space.Compact style={{ width: '100%', maxWidth: 420, marginBottom: 16 }}>
+        <Input placeholder="Add a state or UT" value={draft} maxLength={60} onChange={(e) => setDraft(e.target.value)} onPressEnter={add} />
+        <Button onClick={add} disabled={!draft.trim()}>Add</Button>
+      </Space.Compact>
+      <List
+        bordered
+        dataSource={states}
+        style={{ maxWidth: 520 }}
+        renderItem={(s, i) => (
+          <List.Item actions={[
+            <Button key="up" size="small" disabled={i === 0} onClick={() => move(i, -1)}>↑</Button>,
+            <Button key="down" size="small" disabled={i === states.length - 1} onClick={() => move(i, 1)}>↓</Button>,
+            <Button key="del" size="small" danger onClick={() => setStates(states.filter((_, k) => k !== i))}>Remove</Button>,
+          ]}>{s}</List.Item>
+        )}
+      />
+      <Button type="primary" style={{ marginTop: 16 }} loading={save.isPending} disabled={!states.length} onClick={() => save.mutate(states)}>Save</Button>
     </Card>
   );
 }

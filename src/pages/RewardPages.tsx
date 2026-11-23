@@ -219,7 +219,7 @@ export function LeaderboardsPage() {
             fields: [
               { name: 'title', label: 'Title', required: true }, { name: 'description', label: 'Description', type: 'textarea' },
               { name: 'nodeId', label: 'Category', type: 'remote', remote: { url: '/admin/catalog/tree' } },
-              { name: 'examIds', label: 'Exams', type: 'remoteMulti', required: true, remote: { url: '/admin/exams', labelKey: 'title', params: { status: 'published', limit: 200 } } },
+              { name: 'examIds', label: 'Exams', type: 'remoteMulti', required: true, help: 'Only a first attempt submitted inside the window is ranked, so use new tests. Set them to "Only in tournaments" to hide them elsewhere until the start.', remote: { url: '/admin/exams', labelKey: 'title', params: { status: 'published', limit: 200 } } },
               { name: 'startAt', label: 'Starts', type: 'date', required: true }, { name: 'endAt', label: 'Ends', type: 'date', required: true },
               { name: 'rewards', label: 'Rewards', type: 'list', fields: [{ name: 'rankFrom', label: 'From', type: 'number', required: true, min: 1 }, { name: 'rankTo', label: 'To', type: 'number', required: true, min: 1 }, { name: 'coins', label: 'Coins', type: 'number', required: true, min: 0 }] },
               { name: 'active', label: 'Active', type: 'switch' },
@@ -237,6 +237,7 @@ export function LeaderboardsPage() {
             <Form.Item name="size" label="Entries shown"><InputNumber min={10} max={500} /></Form.Item>
             {rewardList('weeklyRewards', 'Weekly leaderboard winners (global)')}
             {rewardList('monthlyRewards', 'Monthly leaderboard winners (global)')}
+            {rewardList('dailyQuizRewards', 'Daily quiz winners (each quiz, every day)')}
           </SettingsForm>
         ),
       },
