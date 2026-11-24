@@ -140,8 +140,8 @@ export function ExamBuilderPage() {
   const resultVisibility = Form.useWatch('resultVisibility', form);
 
   useEffect(() => {
-    if (exam) form.setFieldsValue({ ...exam, visibility: exam.visibility ?? 'all', resultAt: exam.resultAt && dayjs(exam.resultAt), scheduledAt: exam.scheduledAt && dayjs(exam.scheduledAt), availableUntil: exam.availableUntil && dayjs(exam.availableUntil) });
-    else if (isNew) form.setFieldsValue({ examType: 'full_mock', mode: 'competitive', paperType: 'fixed', languages: ['en'], durationMin: 60, questionOrder: 'sequential', optionOrder: 'fixed', attemptLimit: 0, resultVisibility: 'immediate', allowSectionSwitch: true, access: 'free', visibility: 'all', difficulty: 'mixed', sections: [{ name: 'Section 1', positiveMarks: 4, negativeMarks: 1, unansweredMarks: 0, questionIds: [], rules: [] }] });
+    if (exam) form.setFieldsValue({ ...exam, visibility: exam.visibility ?? 'all', confidenceMode: exam.confidenceMode ?? 'optional', resultAt: exam.resultAt && dayjs(exam.resultAt), scheduledAt: exam.scheduledAt && dayjs(exam.scheduledAt), availableUntil: exam.availableUntil && dayjs(exam.availableUntil) });
+    else if (isNew) form.setFieldsValue({ examType: 'full_mock', mode: 'competitive', paperType: 'fixed', languages: ['en'], durationMin: 60, questionOrder: 'sequential', optionOrder: 'fixed', attemptLimit: 0, resultVisibility: 'immediate', allowSectionSwitch: true, access: 'free', visibility: 'all', confidenceMode: 'optional', difficulty: 'mixed', sections: [{ name: 'Section 1', positiveMarks: 4, negativeMarks: 1, unansweredMarks: 0, questionIds: [], rules: [] }] });
   }, [exam, isNew, form]);
 
   const save = useAction((v: any) => (isNew ? post('/admin/exams', v) : patch(`/admin/exams/${id}`, v)), { success: 'Saved', invalidate: ['/admin/exams'] });
@@ -190,6 +190,7 @@ export function ExamBuilderPage() {
             <Col xs={12} md={6}><Form.Item name="resultVisibility" label="Results"><Select options={[{ value: 'immediate', label: 'Immediately' }, { value: 'scheduled', label: 'Scheduled' }]} /></Form.Item></Col>
             {resultVisibility === 'scheduled' && <Col xs={12} md={6}><Form.Item name="resultAt" label="Result publish time" rules={[{ required: true }]}><DatePicker showTime style={{ width: '100%' }} /></Form.Item></Col>}
             <Col xs={12} md={6}><Form.Item name="allowSectionSwitch" label="Allow section switching" valuePropName="checked"><Switch /></Form.Item></Col>
+            <Col xs={12} md={6}><Form.Item name="confidenceMode" label="Confidence tagging" help="Students say how sure they are; results show a confidence matrix."><Select options={[{ value: 'optional', label: 'Optional' }, { value: 'required', label: 'Required (practice mode only)' }, { value: 'off', label: 'Off' }]} /></Form.Item></Col>
             <Col xs={12} md={6}><Form.Item name="access" label="Access"><Select options={[{ value: 'free', label: 'Free' }, { value: 'paid', label: 'Paid' }, { value: 'premium', label: 'Premium-exclusive' }]} /></Form.Item></Col>
             <Col xs={12} md={6}>
               <Form.Item name="visibility" label="Where students see it" extra={VISIBILITY_HELP[visibility ?? 'all']}>

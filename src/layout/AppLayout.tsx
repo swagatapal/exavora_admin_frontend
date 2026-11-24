@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { Avatar, Button, Dropdown, Grid, Layout, Menu, Space, Typography } from 'antd';
 import {
+  ExperimentOutlined, ThunderboltOutlined, UsergroupAddOutlined,
   AppstoreOutlined, CalendarOutlined, DatabaseOutlined, AuditOutlined, BankOutlined, BellOutlined, BookOutlined, CrownOutlined, DashboardOutlined, FileTextOutlined,
   FlagOutlined, GiftOutlined, LogoutOutlined, MenuOutlined, NotificationOutlined, PartitionOutlined, QuestionCircleOutlined,
   SettingOutlined, ShopOutlined, TeamOutlined, TrophyOutlined, UserOutlined, WalletOutlined, BarChartOutlined, CustomerServiceOutlined,
@@ -18,6 +19,7 @@ export const NAV = [
     { key: '/exams', label: 'Exams', icon: <FileTextOutlined />, perm: 'exams.manage' },
     { key: '/flashcards', label: 'Flashcards', icon: <ReadOutlined />, perm: 'flashcards.manage' },
     { key: '/daily-practice', label: 'Daily practice', icon: <CalendarOutlined />, perm: 'exams.manage' },
+    { key: '/learning', label: 'Readiness & revision', icon: <ExperimentOutlined />, perm: 'exams.manage' },
   ] },
   { key: 'monetisation', label: 'Monetisation', icon: <ShopOutlined />, children: [
     { key: '/packages', label: 'Packages', icon: <ShopOutlined />, perm: 'packages.manage' },
@@ -31,11 +33,13 @@ export const NAV = [
     { key: '/coins', label: 'Coin Rules', icon: <WalletOutlined />, perm: 'coins.manage' },
     { key: '/gift-cards', label: 'Gift Cards', icon: <GiftOutlined />, perm: 'giftcards.manage' },
     { key: '/leaderboards', label: 'Leaderboards', icon: <TrophyOutlined />, perm: 'leaderboards.manage' },
+    { key: '/battles', label: 'Quiz battles', icon: <ThunderboltOutlined />, perm: 'leaderboards.manage' },
     { key: '/referrals', label: 'Referrals & Partners', icon: <ShareAltOutlined />, perm: 'referrals.manage' },
   ] },
   { key: '/students', label: 'Students', icon: <TeamOutlined />, perm: 'students.view' },
   { key: '/notifications', label: 'Notifications', icon: <BellOutlined />, perm: 'notifications.manage' },
   { key: '/support', label: 'Support', icon: <CustomerServiceOutlined />, perm: 'support.manage' },
+  { key: '/community', label: 'Study circles', icon: <UsergroupAddOutlined />, perm: 'community.manage' },
   { key: '/reports', label: 'Reports', icon: <BarChartOutlined />, perm: 'reports.view' },
   { key: '/cms', label: 'CMS', icon: <FileTextOutlined />, perm: 'cms.manage' },
   { key: 'admin', label: 'Administration', icon: <SafetyOutlined />, children: [
