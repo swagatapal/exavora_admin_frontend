@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Card, Col, DatePicker, Progress, Row, Statistic, Table, Typography, Space } from 'antd';
+import { Alert, Button, Card, Col, DatePicker, Empty, Progress, Row, Segmented, Statistic, Table, Tabs, Tag, Typography, Space } from 'antd';
+import { ReloadOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { useGet } from '../api/hooks';
 import { SeriesChart } from '../components/Charts';
@@ -7,7 +8,7 @@ import { inr } from '../components/common';
 
 const STEP_LABELS: Record<string, string> = { registration: 'Registered', first_exam: 'First exam', second_exam: 'Second exam', package_viewed: 'Viewed a package', purchase: 'Purchased', subscription: 'Subscribed' };
 
-export function ReportsPage() {
+function BusinessReports() {
   const [range, setRange] = useState<[Dayjs, Dayjs]>([dayjs().subtract(30, 'day'), dayjs()]);
   const params = { from: range[0].startOf('day').toISOString(), to: range[1].endOf('day').toISOString() };
   const { data: o, isLoading } = useGet<any>('/admin/reports/overview', params);
@@ -56,4 +57,81 @@ export function ReportsPage() {
       </Row>
     </Space>
   );
+}
+
+const fmtSec = (s?: number) => (s == null ? '—' : `${Math.floor(s / 60)}m ${s % 60}s`);
+const num = (n?: number) => (n ?? 0).toLocaleString('en-IN');
+
+/** Firebase Analytics (GA4) usage, read by the backend through the GA4 Data API. */
+function AppUsageReport() {
+  const [days, setDays] = useState(28);
+  const { data: a, isLoading, error, refetch, isFetching } = useGet<any>('/admin/reports/app-analytics', { days });
+  const card = (title: string, value: any, extra?: React.ReactNode) => (
+    <Col xs={12} md={8} xl={6}><Card loading={isLoading}><Statistic title={title} value={value} />{extra}</Card></Col>
+  );
+  const bar = (rows: any[], key: string, label: string) => {
+    const max = Math.max(1, ...rows.map((r) => r[key]));
+    return rows.map((r) => (
+      <div key={r.name} style={{ marginBottom: 8 }}>
+        <Space style={{ justifyContent: 'space-between', width: '100%' }}><span>{r.name}</span><span>{num(r[key])} {label}</span></Space>
+        <Progress percent={Math.round((r[key] / max) * 100)} showInfo={false} size="small" />
+      </div>
+    ));
+  };
+
+  if (a && !a.configured) {
+    return (
+      <Alert type="info" showIcon message="Connect Firebase Analytics to see app usage here"
+        description={<ol style={{ margin: 0, paddingLeft: 18 }}>
+          <li>Find the GA4 property ID: Firebase › Project settings › Integrations › Google Analytics (or GA4 Admin › Property settings).</li>
+          <li>In GA4 Admin › Property access management, add the service-account email from your Firebase key file as a <b>Viewer</b>.</li>
+          <li>Set in <code>backend/.env</code>: {a.missing.map((m: string) => <Tag key={m}>{m}</Tag>)} then restart the backend.</li>
+          <li>Events appear within minutes for real-time, and within 24–48 hours in reports.</li>
+        </ol>} />
+    );
+  }
+  return (
+    <Space direction="vertical" size="large" style={{ width: '100%' }}>
+      <Space wrap style={{ justifyContent: 'space-between', width: '100%' }}>
+        <Space>
+          <Segmented value={days} onChange={(v) => setDays(v as number)} options={[{ label: 'Today', value: 1 }, { label: '7 days', value: 7 }, { label: '28 days', value: 28 }, { label: '90 days', value: 90 }]} />
+          <Button icon={<ReloadOutlined />} loading={isFetching} onClick={() => refetch()}>Refresh</Button>
+        </Space>
+        {a?.generatedAt && <Typography.Text type="secondary">Source: Firebase Analytics · updated {new Date(a.generatedAt).toLocaleTimeString()} (cached 10 min)</Typography.Text>}
+      </Space>
+      {error ? <Alert type="error" showIcon message="Could not load Firebase Analytics" description={(error as any)?.response?.data?.message ?? String(error)} /> : null}
+      <Row gutter={[16, 16]}>
+        {card('Active users right now', a?.realtimeActiveUsers, <Tag color="green" style={{ marginTop: 8 }}>last 30 min</Tag>)}
+        {card('Active users', num(a?.totals.activeUsers))}{card('New users', num(a?.totals.newUsers))}{card('Sessions', num(a?.totals.sessions))}
+        {card('Screen views', num(a?.totals.screenPageViews))}{card('Events', num(a?.totals.eventCount))}
+        {card('Engagement rate', a ? `${a.totals.engagementRate}%` : '—')}{card('Avg. session', fmtSec(a?.totals.averageSessionDuration))}
+      </Row>
+      <Card title="Daily users">
+        {a?.daily?.length ? <SeriesChart data={a.daily} keys={[{ key: 'activeUsers', label: 'Active users' }, { key: 'newUsers', label: 'New users' }, { key: 'sessions', label: 'Sessions' }]} /> : <Empty description="No data yet" />}
+      </Card>
+      <Row gutter={[16, 16]}>
+        <Col xs={24} xl={12}>
+          <Card title="Top screens">
+            <Table rowKey="name" size="small" pagination={false} loading={isLoading} dataSource={a?.screens ?? []}
+              columns={[{ title: 'Screen', dataIndex: 'name' }, { title: 'Views', dataIndex: 'views', align: 'right', render: num }, { title: 'Users', dataIndex: 'users', align: 'right', render: num }]} />
+          </Card>
+        </Col>
+        <Col xs={24} xl={12}>
+          <Card title="Top events">
+            <Table rowKey="name" size="small" pagination={{ pageSize: 10 }} loading={isLoading} dataSource={a?.events ?? []}
+              columns={[{ title: 'Event', dataIndex: 'name', render: (v: string) => <code>{v}</code> }, { title: 'Count', dataIndex: 'count', align: 'right', render: num }, { title: 'Users', dataIndex: 'users', align: 'right', render: num }]} />
+          </Card>
+        </Col>
+      </Row>
+      <Row gutter={[16, 16]}>
+        <Col xs={24} md={8}><Card title="Platforms" loading={isLoading}>{bar(a?.platforms ?? [], 'users', 'users')}</Card></Col>
+        <Col xs={24} md={8}><Card title="Top states / regions" loading={isLoading}>{bar(a?.regions ?? [], 'users', 'users')}</Card></Col>
+        <Col xs={24} md={8}><Card title="App versions" loading={isLoading}>{bar(a?.versions ?? [], 'users', 'users')}</Card></Col>
+      </Row>
+    </Space>
+  );
+}
+
+export function ReportsPage() {
+  return <Tabs destroyOnHidden items={[{ key: 'business', label: 'Business', children: <BusinessReports /> }, { key: 'app', label: 'App usage (Firebase)', children: <AppUsageReport /> }]} />;
 }
