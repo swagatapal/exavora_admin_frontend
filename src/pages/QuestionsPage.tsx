@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
-  Alert, App, Button, Card, Checkbox, Col, Drawer, Form, Input, InputNumber, List, Modal, Row, Select, Space, Table, Tabs, Tag, Typography, Upload,
+  Alert, App, Button, Card, Checkbox, Col, Drawer, Form, Input, InputNumber, List, Modal, Row, Select, Space, Statistic, Table, Tabs, Tag, Tooltip, Typography, Upload,
 } from 'antd';
 import { DownloadOutlined, EditOutlined, EyeOutlined, HistoryOutlined, InboxOutlined, MinusCircleOutlined, PlusOutlined, RobotOutlined } from '@ant-design/icons';
 import { api, errorMessage } from '../api/client';
@@ -237,9 +238,24 @@ function ImportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
 }
 
 const preview = (q: any) => (q?.translations?.en ?? Object.values(q?.translations ?? {})[0] as any)?.text ?? '';
+const DIFF_COLOR: Record<string, string> = { easy: 'green', medium: 'gold', hard: 'red' };
+const STATUS_TILES = [
+  { key: undefined, label: 'In bank', hint: 'Draft + published' },
+  { key: 'published', label: 'Published', hint: 'Usable in exams' },
+  { key: 'draft', label: 'Drafts', hint: 'Need review' },
+  { key: 'archived', label: 'Archived', hint: 'Hidden everywhere' },
+] as const;
+
+/** Count of questions with a status (limit 1: only the total is needed). */
+function useStatusCount(status?: string) {
+  return useGet<any>('/admin/questions', { status, limit: 1 }).data?.total;
+}
 
 export function QuestionsPage() {
-  const [filters, setFilters] = useState<Record<string, any>>({});
+  const [params] = useSearchParams();
+  // the Subjects & topics page links here with ?subjectId=…&topicId=…
+  const [filters, setFilters] = useState<Record<string, any>>(() => ({ subjectId: params.get('subjectId') ?? undefined, topicId: params.get('topicId') ?? undefined }));
+  const [search, setSearch] = useState('');
   const [page, setPage] = useState({ page: 1, limit: 20 });
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<{ q: any | null } | null>(null);
@@ -247,43 +263,66 @@ export function QuestionsPage() {
   const [dupOpen, setDupOpen] = useState(false);
   const [revFor, setRevFor] = useState<string | null>(null);
   const { data, isLoading } = useGet<any>('/admin/questions', { ...filters, ...page });
+  const counts = [useStatusCount(), useStatusCount('published'), useStatusCount('draft'), useStatusCount('archived')];
   const { data: dups } = useGet<any[]>(dupOpen ? '/admin/questions/duplicates' : null);
   const { data: revisions } = useGet<any[]>(revFor ? `/admin/questions/${revFor}/revisions` : null);
   const bulk = useAction((status: string) => post('/admin/questions/bulk-status', { ids: selected, status }), { success: 'Updated', invalidate: ['/admin/questions'] });
   const openQuestion = async (id: string) => setEditing({ q: (await api.get(`/admin/questions/${id}`)).data });
+  const set = (patchF: Record<string, any>) => { setFilters((f) => ({ ...f, ...patchF })); setPage((p) => ({ ...p, page: 1 })); };
+  const active = Object.values(filters).filter((v) => v !== undefined && v !== '').length;
 
   return (
-    <Card title={<Typography.Title level={4} style={{ margin: 0 }}>Question bank</Typography.Title>}
+    <Card title={<Space direction="vertical" size={0}><Typography.Title level={4} style={{ margin: 0 }}>Question bank</Typography.Title><Typography.Text type="secondary">Click a row's arrow to preview it as students see it.</Typography.Text></Space>}
       extra={<Space wrap><Button onClick={() => setDupOpen(true)}>Duplicates</Button><Button onClick={() => setImportOpen(true)}>Import Excel/CSV</Button><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({ q: null })}>New question</Button></Space>}>
-      <Space wrap style={{ marginBottom: 16 }}>
-        <Input.Search placeholder="Search text" allowClear onSearch={(search) => setFilters({ ...filters, search: search || undefined })} style={{ width: 220 }} />
-        <RemoteSelect url="/admin/subjects" placeholder="Subject" style={{ width: 180 }} onChange={(subjectId) => setFilters({ ...filters, subjectId, topicId: undefined })} />
-        {filters.subjectId && <RemoteSelect url={`/subjects/${filters.subjectId}/topics`} placeholder="Topic" style={{ width: 180 }} onChange={(topicId) => setFilters({ ...filters, topicId })} />}
-        <Select placeholder="Difficulty" allowClear options={DIFF} style={{ width: 130 }} onChange={(difficulty) => setFilters({ ...filters, difficulty })} />
-        <Select placeholder="Type" allowClear options={TYPES} style={{ width: 170 }} onChange={(type) => setFilters({ ...filters, type })} />
-        <Select placeholder="Status" allowClear options={STATUS} style={{ width: 130 }} onChange={(status) => setFilters({ ...filters, status })} />
-        <Input placeholder="Tag" allowClear style={{ width: 120 }} onChange={(e) => setFilters({ ...filters, tag: e.target.value || undefined })} />
-      </Space>
-      {selected.length > 0 && (
-        <Space style={{ marginBottom: 12 }}>
-          <Typography.Text>{selected.length} selected</Typography.Text>
-          <Button size="small" onClick={() => bulk.mutate('published')}>Publish</Button>
-          <Button size="small" onClick={() => bulk.mutate('draft')}>Move to draft</Button>
-          <Button size="small" danger onClick={() => bulk.mutate('archived')}>Archive</Button>
+      <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+        {STATUS_TILES.map((t, i) => {
+          const on = filters.status === t.key;
+          return (
+            <Col key={t.label} xs={12} md={6}>
+              <Card size="small" hoverable onClick={() => set({ status: t.key })} style={{ borderColor: on ? '#1677ff' : undefined, background: on ? 'rgba(22,119,255,0.05)' : undefined }}
+                role="button" aria-pressed={on} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && set({ status: t.key })}>
+                <Statistic title={t.label} value={counts[i] ?? '…'} />
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>{t.hint}</Typography.Text>
+              </Card>
+            </Col>
+          );
+        })}
+      </Row>
+      <Card size="small" style={{ marginBottom: 12 }}>
+        <Space wrap>
+          <Input.Search placeholder="Search question text" allowClear value={search} onChange={(e) => setSearch(e.target.value)} onSearch={(v) => set({ search: v || undefined })} style={{ width: 240 }} />
+          <RemoteSelect url="/admin/subjects" placeholder="Subject" style={{ width: 190 }} value={filters.subjectId} onChange={(subjectId) => set({ subjectId, topicId: undefined })} />
+          {filters.subjectId && <RemoteSelect url={`/subjects/${filters.subjectId}/topics`} placeholder="Topic" style={{ width: 200 }} value={filters.topicId} onChange={(topicId) => set({ topicId })} />}
+          <Select placeholder="Difficulty" allowClear options={DIFF} style={{ width: 130 }} value={filters.difficulty} onChange={(difficulty) => set({ difficulty })} />
+          <Select placeholder="Type" allowClear options={TYPES} style={{ width: 180 }} value={filters.type} onChange={(type) => set({ type })} />
+          <Input placeholder="Tag" allowClear style={{ width: 130 }} value={filters.tag} onChange={(e) => set({ tag: e.target.value || undefined })} />
+          {active > 0 && <Button type="link" onClick={() => { setFilters({}); setSearch(''); setPage((p) => ({ ...p, page: 1 })); }}>Clear filters ({active})</Button>}
         </Space>
+      </Card>
+      {selected.length > 0 && (
+        <Alert type="info" style={{ marginBottom: 12 }} message={
+          <Space wrap>
+            <Typography.Text strong>{selected.length} selected</Typography.Text>
+            <Button size="small" type="primary" onClick={() => bulk.mutate('published', { onSuccess: () => setSelected([]) })}>Publish</Button>
+            <Button size="small" onClick={() => bulk.mutate('draft', { onSuccess: () => setSelected([]) })}>Move to draft</Button>
+            <Button size="small" danger onClick={() => bulk.mutate('archived', { onSuccess: () => setSelected([]) })}>Archive</Button>
+            <Button size="small" type="link" onClick={() => setSelected([])}>Clear selection</Button>
+          </Space>
+        } />
       )}
       <Table rowKey="_id" loading={isLoading} dataSource={data?.items ?? []} scroll={{ x: true }}
         rowSelection={{ selectedRowKeys: selected, onChange: (k) => setSelected(k as string[]) }}
-        pagination={{ current: page.page, pageSize: page.limit, total: data?.total, showSizeChanger: true, onChange: (p, l) => setPage({ page: p, limit: l }) }}
+        expandable={{ expandedRowRender: (q: any) => <div style={{ maxWidth: 760 }}><QuestionPreview values={q} langs={Object.keys(q.translations ?? { en: {} })} /></div> }}
+        pagination={{ current: page.page, pageSize: page.limit, total: data?.total, showSizeChanger: true, showTotal: (t) => `${t.toLocaleString('en-IN')} questions`, onChange: (p, l) => setPage({ page: p, limit: l }) }}
+        locale={{ emptyText: active ? 'No questions match these filters' : 'No questions yet' }}
         columns={[
-          { title: 'Question', render: (_, q: any) => <Typography.Paragraph ellipsis={{ rows: 2 }} style={{ margin: 0, maxWidth: 480 }}>{preview(q)}</Typography.Paragraph> },
+          { title: 'Question', render: (_, q: any) => <Typography.Paragraph ellipsis={{ rows: 2 }} style={{ margin: 0, maxWidth: 520 }}>{preview(q).replace(/[*`>#|]/g, ' ')}</Typography.Paragraph> },
+          { title: 'Subject / topic', render: (_, q: any) => <Space direction="vertical" size={0}><Typography.Text>{q.subjectId?.name ?? '—'}</Typography.Text>{q.topicId && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{q.topicId.name}</Typography.Text>}</Space> },
           { title: 'Type', dataIndex: 'type', render: (t) => <Tag>{TYPES.find((x) => x.value === t)?.label}</Tag> },
-          { title: 'Subject', render: (_, q: any) => `${q.subjectId?.name ?? ''}${q.topicId ? ' › ' + q.topicId.name : ''}` },
-          { title: 'Difficulty', dataIndex: 'difficulty' },
-          { title: 'Languages', render: (_, q: any) => Object.keys(q.translations ?? {}).join(', ').toUpperCase() },
-          { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag s={s} /> },
-          { title: 'v', dataIndex: 'version' },
-          { title: '', render: (_, q: any) => <Space><Button size="small" icon={<EditOutlined />} onClick={() => openQuestion(q._id)} aria-label="Edit" /><Button size="small" icon={<HistoryOutlined />} onClick={() => setRevFor(q._id)} aria-label="Revision history" /></Space> },
+          { title: 'Difficulty', dataIndex: 'difficulty', render: (d) => <Tag color={DIFF_COLOR[d]}>{d}</Tag> },
+          { title: 'Lang', render: (_, q: any) => Object.keys(q.translations ?? {}).join(', ').toUpperCase() },
+          { title: 'Status', render: (_, q: any) => <Space size={4}><StatusTag s={q.status} />{q.version > 1 && <Typography.Text type="secondary" style={{ fontSize: 12 }}>v{q.version}</Typography.Text>}</Space> },
+          { title: '', width: 1, render: (_, q: any) => <Space><Tooltip title="Edit"><Button size="small" icon={<EditOutlined />} onClick={() => openQuestion(q._id)} aria-label="Edit" /></Tooltip><Tooltip title="Revision history"><Button size="small" icon={<HistoryOutlined />} onClick={() => setRevFor(q._id)} aria-label="Revision history" /></Tooltip></Space> },
         ]} />
       <QuestionEditor open={!!editing} question={editing?.q ?? null} onClose={() => setEditing(null)} />
       <ImportModal open={importOpen} onClose={() => setImportOpen(false)} />

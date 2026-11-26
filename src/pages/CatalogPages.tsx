@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  App, Avatar, Button, Card, Col, Drawer, Empty, Form, Input, InputNumber, Popconfirm, Row, Segmented, Select, Space, Statistic, Switch, Table, Tag, Tooltip, Tree, Typography,
+  App, Avatar, Badge, Button, Card, Col, Drawer, Empty, Form, Input, InputNumber, List, Popconfirm, Row, Segmented, Select, Space, Statistic, Switch, Table, Tag, Tooltip, Tree, Typography,
 } from 'antd';
 import {
-  ApartmentOutlined, AimOutlined, AppstoreOutlined, DeleteOutlined, EditOutlined, FolderOutlined, MinusSquareOutlined, PlusOutlined, PlusSquareOutlined, StopOutlined,
+  ApartmentOutlined, AimOutlined, AppstoreOutlined, BookOutlined, DeleteOutlined, EditOutlined, FolderOutlined, MinusSquareOutlined, PlusOutlined, PlusSquareOutlined, StopOutlined,
 } from '@ant-design/icons';
 import { del, patch, post, useAction, useGet } from '../api/hooks';
-import { ImageInput, RemoteSelect } from '../components/FormFields';
-import { ResourcePage } from '../components/ResourcePage';
-import { yesNo } from '../components/common';
+import { Field, FieldItem, ImageInput, RemoteSelect } from '../components/FormFields';
+import { useAuth } from '../auth/AuthContext';
 
 const KINDS = [
   { value: 'category', label: 'Category', color: 'blue', icon: <AppstoreOutlined /> },
@@ -168,42 +168,134 @@ export function CatalogPage() {
   );
 }
 
-function TopicsTable({ subject }: { subject: any }) {
+type Topic = { _id: string; name: string; active: boolean; order: number; questionCount: number };
+type Subject = { _id: string; name: string; active: boolean; order?: number; iconUrl?: string; nodeIds?: string[]; topics: Topic[]; questionCount: number };
+
+const SUBJECT_FIELDS: Field[] = [
+  { name: 'name', label: 'Name', required: true },
+  { name: 'nodeIds', label: 'Show for categories', type: 'remoteMulti', remote: { url: '/admin/catalog/tree' }, help: 'Leave empty to show this subject for every category' },
+  { name: 'iconUrl', label: 'Icon', type: 'image' },
+  { name: 'order', label: 'Order', type: 'number', help: 'Lower numbers show first' },
+  { name: 'active', label: 'Active', type: 'switch' },
+];
+
+/** Topics of one subject: inline rename, on/off, question counts that open the question bank, quick add. */
+function TopicsPanel({ subject, canEdit }: { subject: Subject; canEdit: boolean }) {
+  const nav = useNavigate();
+  const [query, setQuery] = useState('');
   const [name, setName] = useState('');
-  const add = useAction(() => post('/admin/topics', { subjectId: subject._id, name }), { success: 'Topic added', invalidate: ['/admin/subjects'] });
-  const toggle = useAction((t: any) => patch(`/admin/topics/${t._id}`, { active: !t.active }), { invalidate: ['/admin/subjects'] });
+  const add = useAction(() => post('/admin/topics', { subjectId: subject._id, name: name.trim(), order: subject.topics.length }), { success: 'Topic added', invalidate: ['/admin/subjects'] });
+  const update = useAction(({ id, ...body }: { id: string; name?: string; active?: boolean }) => patch(`/admin/topics/${id}`, body), { success: 'Saved', invalidate: ['/admin/subjects'] });
+  const shown = subject.topics.filter((t) => t.name.toLowerCase().includes(query.trim().toLowerCase()));
   return (
-    <Space direction="vertical" style={{ width: '100%' }}>
-      <Table size="small" rowKey="_id" pagination={false} dataSource={subject.topics} columns={[
-        { title: 'Topic', dataIndex: 'name' },
-        { title: 'Active', render: (_, t: any) => <Switch size="small" checked={t.active} onChange={() => toggle.mutate(t)} /> },
-      ]} />
-      <Space.Compact style={{ maxWidth: 420 }}>
-        <Input placeholder="New topic" value={name} onChange={(e) => setName(e.target.value)} />
-        <Button disabled={!name.trim()} loading={add.isPending} onClick={() => add.mutate(undefined, { onSuccess: () => setName('') })}>Add topic</Button>
-      </Space.Compact>
+    <Space direction="vertical" style={{ width: '100%' }} size="middle">
+      <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}>
+        <Input.Search allowClear placeholder="Search topics" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: 240 }} />
+        {canEdit && (
+          <Space.Compact>
+            <Input placeholder="New topic name" value={name} onChange={(e) => setName(e.target.value)} onPressEnter={() => name.trim() && add.mutate(undefined, { onSuccess: () => setName('') })} style={{ width: 220 }} />
+            <Button type="primary" icon={<PlusOutlined />} disabled={!name.trim()} loading={add.isPending} onClick={() => add.mutate(undefined, { onSuccess: () => setName('') })}>Add topic</Button>
+          </Space.Compact>
+        )}
+      </Space>
+      <Table<Topic> size="middle" rowKey="_id" pagination={false} dataSource={shown}
+        locale={{ emptyText: <Empty description={query ? 'No topic matches' : 'No topics yet. Add the first one above.'} /> }}
+        columns={[
+          { title: '#', width: 48, render: (_, __, i) => <Typography.Text type="secondary">{i + 1}</Typography.Text> },
+          {
+            title: 'Topic', render: (_, t) => (
+              <Typography.Text strong={t.active} type={t.active ? undefined : 'secondary'}
+                editable={canEdit ? { tooltip: 'Rename', onChange: (v) => v.trim() && v.trim() !== t.name && update.mutate({ id: t._id, name: v.trim() }) } : false}>{t.name}</Typography.Text>
+            ),
+          },
+          {
+            title: 'Questions', width: 140, render: (_, t) => (
+              <Tooltip title="Open these questions in the question bank">
+                <Button type="link" size="small" style={{ padding: 0 }} onClick={() => nav(`/questions?subjectId=${subject._id}&topicId=${t._id}`)}>
+                  <Badge color={t.questionCount ? '#16A34A' : '#D97706'} text={`${t.questionCount.toLocaleString('en-IN')} questions`} />
+                </Button>
+              </Tooltip>
+            ),
+          },
+          { title: 'Active', width: 90, render: (_, t) => <Switch size="small" checked={t.active} disabled={!canEdit} onChange={(active) => update.mutate({ id: t._id, active })} aria-label={`Active: ${t.name}`} /> },
+        ]} />
     </Space>
   );
 }
 
 export function SubjectsPage() {
+  const { can } = useAuth();
+  const canEdit = can('catalog.manage');
+  const { data, isLoading } = useGet<Subject[]>('/admin/subjects');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [editing, setEditing] = useState<Subject | null | undefined>(undefined); // undefined = closed, null = new
+  const [form] = Form.useForm();
+  const subjects = data ?? [];
+  const selected = subjects.find((s) => s._id === selectedId) ?? subjects[0];
+  const shown = subjects.filter((s) => s.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const totals = { subjects: subjects.length, topics: subjects.reduce((n, s) => n + s.topics.length, 0), questions: subjects.reduce((n, s) => n + s.questionCount, 0) };
+
+  const save = useAction((v: any) => (editing ? patch(`/admin/subjects/${editing._id}`, v) : post('/admin/subjects', v)), { success: 'Saved', invalidate: ['/admin/subjects'] });
+  const toggle = useAction((s: Subject) => patch(`/admin/subjects/${s._id}`, { active: !s.active }), { invalidate: ['/admin/subjects'] });
+  const openForm = (s: Subject | null) => {
+    form.resetFields();
+    form.setFieldsValue(s ? { name: s.name, nodeIds: s.nodeIds, iconUrl: s.iconUrl, order: s.order, active: s.active } : { active: true, order: subjects.length });
+    setEditing(s);
+  };
+
   return (
-    <ResourcePage cfg={{
-      title: 'Subjects', description: 'Expand a subject to manage its topics.', listUrl: '/admin/subjects', createUrl: '/admin/subjects',
-      permission: 'catalog.manage',
-      columns: [
-        { title: 'Subject', dataIndex: 'name', render: (n: string, r: any) => <details><summary style={{ cursor: 'pointer' }}>{n} <Tag>{r.topics?.length ?? 0} topics</Tag></summary><TopicsTable subject={r} /></details> },
-        { title: 'Active', dataIndex: 'active', render: yesNo },
-      ],
-      fields: [
-        { name: 'name', label: 'Name', required: true },
-        { name: 'nodeIds', label: 'Show for categories (empty = all)', type: 'remoteMulti', remote: { url: '/admin/catalog/tree' } },
-        { name: 'iconUrl', label: 'Icon', type: 'image' },
-        { name: 'order', label: 'Order', type: 'number' },
-        { name: 'active', label: 'Active', type: 'switch' },
-      ],
-      toForm: (r: any) => ({ ...r, topics: undefined }),
-      toPayload: ({ topics: _t, _id, __v, createdAt, updatedAt, ...v }: any) => v,
-    }} />
+    <Card loading={isLoading}
+      title={<Space direction="vertical" size={0}><Typography.Title level={4} style={{ margin: 0 }}>Subjects &amp; topics</Typography.Title><Typography.Text type="secondary">Pick a subject on the left to manage its topics.</Typography.Text></Space>}
+      extra={canEdit && <Button type="primary" icon={<PlusOutlined />} onClick={() => openForm(null)}>Add subject</Button>}>
+      <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+        {([['Subjects', totals.subjects], ['Topics', totals.topics], ['Questions (not archived)', totals.questions]] as const).map(([t, v]) => (
+          <Col key={t} xs={8}><Card size="small"><Statistic title={t} value={v} /></Card></Col>
+        ))}
+      </Row>
+      {subjects.length === 0 ? <Empty description="No subjects yet" /> : (
+        <Row gutter={[16, 16]}>
+          <Col xs={24} md={9} lg={7}>
+            <Input.Search allowClear placeholder="Search subjects" value={query} onChange={(e) => setQuery(e.target.value)} style={{ marginBottom: 8 }} />
+            <List dataSource={shown} locale={{ emptyText: 'No subject matches' }} renderItem={(s) => {
+              const active = s._id === selected?._id;
+              return (
+                <List.Item onClick={() => setSelectedId(s._id)} role="button" tabIndex={0} aria-pressed={active}
+                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setSelectedId(s._id)}
+                  style={{ cursor: 'pointer', padding: '10px 12px', marginBottom: 6, borderRadius: 8, border: `1px solid ${active ? '#1677ff' : 'rgba(5,5,5,0.06)'}`, background: active ? 'rgba(22,119,255,0.06)' : undefined, opacity: s.active ? 1 : 0.6 }}>
+                  <List.Item.Meta
+                    avatar={<Avatar shape="square" src={s.iconUrl || undefined} icon={!s.iconUrl && <BookOutlined />} />}
+                    title={<Space size={6}>{s.name}{!s.active && <Tag>Off</Tag>}</Space>}
+                    description={`${s.topics.length} topics · ${s.questionCount.toLocaleString('en-IN')} questions`} />
+                </List.Item>
+              );
+            }} />
+          </Col>
+          <Col xs={24} md={15} lg={17}>
+            {selected && (
+              <Card size="small"
+                title={<Space><Avatar shape="square" src={selected.iconUrl || undefined} icon={!selected.iconUrl && <BookOutlined />} /><Typography.Text strong style={{ fontSize: 16 }}>{selected.name}</Typography.Text>
+                  <Tag>{selected.topics.length} topics</Tag><Tag color="green">{selected.questionCount.toLocaleString('en-IN')} questions</Tag></Space>}
+                extra={canEdit && (
+                  <Space>
+                    <Tooltip title={selected.active ? 'Active: shown to students' : 'Off: hidden from students'}>
+                      <Switch checked={selected.active} onChange={() => toggle.mutate(selected)} aria-label={`Active: ${selected.name}`} />
+                    </Tooltip>
+                    <Button icon={<EditOutlined />} onClick={() => openForm(selected)}>Edit subject</Button>
+                  </Space>
+                )}>
+                <TopicsPanel key={selected._id} subject={selected} canEdit={canEdit} />
+              </Card>
+            )}
+          </Col>
+        </Row>
+      )}
+      <Drawer title={editing ? `Edit "${editing.name}"` : 'New subject'} width={480} open={editing !== undefined} onClose={() => setEditing(undefined)} destroyOnHidden
+        extra={<Button type="primary" loading={save.isPending} onClick={() => form.submit()}>Save</Button>}>
+        <Form form={form} layout="vertical" onFinish={(v) => save.mutate(v, { onSuccess: (r: any) => { setEditing(undefined); if (r?._id) setSelectedId(r._id); } })}>
+          {SUBJECT_FIELDS.map((f) => <FieldItem key={f.name} f={f} />)}
+        </Form>
+      </Drawer>
+    </Card>
   );
 }

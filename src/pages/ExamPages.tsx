@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  Alert, App, Button, Card, Col, DatePicker, Descriptions, Divider, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Statistic, Switch, Table, Tag, Typography,
+  Alert, App, Button, Card, Col, DatePicker, Descriptions, Divider, Drawer, Dropdown, Form, Input, InputNumber, Modal, Row, Select, Space, Statistic, Switch, Table, Tag, Typography,
 } from 'antd';
-import { CopyOutlined, EyeOutlined, MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
+import { CopyOutlined, DeleteOutlined, EditOutlined, EyeOutlined, MinusCircleOutlined, MoreOutlined, PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { del, patch, post, useAction, useGet } from '../api/hooks';
 import { RemoteSelect } from '../components/FormFields';
@@ -17,42 +17,101 @@ export const EXAM_TYPES = [
 ].map(([value, label]) => ({ value, label }));
 const MODES = [{ value: 'practice', label: 'Practice — can pause/leave' }, { value: 'competitive', label: 'Competitive — strict rules' }, { value: 'proctored', label: 'Proctored — camera preview + violations' }];
 
+const EXAM_STATUS = [
+  { key: undefined, label: 'All' }, { key: 'published', label: 'Published' }, { key: 'draft', label: 'Drafts' }, { key: 'archived', label: 'Archived' },
+] as const;
+const MODE_LABEL: Record<string, string> = { practice: 'Practice', competitive: 'Competitive', proctored: 'Proctored' };
+
+function accessTags(e: any) {
+  return (
+    <Space size={[4, 4]} wrap>
+      {e.access === 'paid' ? <Tag color="gold">{inr(e.priceInr)}{e.coinPrice ? ` · ${e.coinPrice} coins` : ''}</Tag> : <Tag color={e.access === 'premium' ? 'purple' : 'green'}>{e.access === 'premium' ? 'Premium' : 'Free'}</Tag>}
+      {e.visibility === 'package' && <Tag color="blue">Package only</Tag>}
+      {e.visibility === 'daily_practice' && <Tag color="cyan">Daily practice only</Tag>}
+      {e.visibility === 'tournament' && <Tag color="orange">Tournament only</Tag>}
+    </Space>
+  );
+}
+
 export function ExamsPage() {
   const nav = useNavigate();
+  const { modal } = App.useApp();
   const [filters, setFilters] = useState<Record<string, any>>({});
+  const [search, setSearch] = useState('');
   const [page, setPage] = useState({ page: 1, limit: 20 });
   const { data, isLoading } = useGet<any>('/admin/exams', { ...filters, ...page });
+  // limit 1: only the totals are needed for the counters
+  const counts = [useGet<any>('/admin/exams', { limit: 1 }).data?.total, useGet<any>('/admin/exams', { status: 'published', limit: 1 }).data?.total, useGet<any>('/admin/exams', { status: 'draft', limit: 1 }).data?.total, useGet<any>('/admin/exams', { status: 'archived', limit: 1 }).data?.total];
   const act = (fn: (id: string) => Promise<any>, success: string) => useAction(fn, { success, invalidate: ['/admin/exams'] }); // eslint-disable-line react-hooks/rules-of-hooks
   const publish = act((id) => post(`/admin/exams/${id}/publish`), 'Published');
   const unpublish = act((id) => post(`/admin/exams/${id}/unpublish`), 'Moved to draft');
-  const clone = act((id) => post(`/admin/exams/${id}/clone`), 'Copied');
+  const clone = act((id) => post(`/admin/exams/${id}/clone`), 'Copied as a draft');
   const archive = act((id) => del(`/admin/exams/${id}`), 'Archived');
+  const set = (p: Record<string, any>) => { setFilters((f) => ({ ...f, ...p })); setPage((x) => ({ ...x, page: 1 })); };
+  const active = Object.entries(filters).filter(([k, v]) => k !== 'status' && v !== undefined && v !== '').length;
+
   return (
-    <Card title={<Typography.Title level={4} style={{ margin: 0 }}>Exams</Typography.Title>} extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => nav('/exams/new')}>New exam</Button>}>
-      <Space wrap style={{ marginBottom: 16 }}>
-        <Input.Search placeholder="Search title" allowClear onSearch={(search) => setFilters({ ...filters, search: search || undefined })} style={{ width: 220 }} />
-        <RemoteSelect url="/admin/catalog/tree" placeholder="Category" style={{ width: 240 }} onChange={(nodeId) => setFilters({ ...filters, nodeId })} />
-        <Select placeholder="Type" allowClear options={EXAM_TYPES} style={{ width: 180 }} onChange={(examType) => setFilters({ ...filters, examType })} />
-        <Select placeholder="Status" allowClear style={{ width: 130 }} options={['draft', 'published', 'archived'].map((v) => ({ value: v, label: v }))} onChange={(status) => setFilters({ ...filters, status })} />
-      </Space>
+    <Card title={<Space direction="vertical" size={0}><Typography.Title level={4} style={{ margin: 0 }}>Exams</Typography.Title><Typography.Text type="secondary">Open an exam to edit its sections, questions and rules.</Typography.Text></Space>}
+      extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => nav('/exams/new')}>New exam</Button>}>
+      <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+        {EXAM_STATUS.map((t, i) => {
+          const on = filters.status === t.key;
+          return (
+            <Col key={t.label} xs={12} md={6}>
+              <Card size="small" hoverable onClick={() => set({ status: t.key })} style={{ borderColor: on ? '#1677ff' : undefined, background: on ? 'rgba(22,119,255,0.05)' : undefined }}
+                role="button" aria-pressed={on} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && set({ status: t.key })}>
+                <Statistic title={t.key ? t.label : 'All exams'} value={counts[i] ?? '…'} />
+              </Card>
+            </Col>
+          );
+        })}
+      </Row>
+      <Card size="small" style={{ marginBottom: 12 }}>
+        <Space wrap>
+          <Input.Search placeholder="Search title" allowClear value={search} onChange={(e) => setSearch(e.target.value)} onSearch={(v) => set({ search: v || undefined })} style={{ width: 240 }} />
+          <RemoteSelect url="/admin/catalog/tree" placeholder="Category" style={{ width: 240 }} value={filters.nodeId} onChange={(nodeId) => set({ nodeId })} />
+          <Select placeholder="Type" allowClear options={EXAM_TYPES} style={{ width: 190 }} value={filters.examType} onChange={(examType) => set({ examType })} />
+          {active > 0 && <Button type="link" onClick={() => { setFilters((f) => ({ status: f.status })); setSearch(''); }}>Clear filters ({active})</Button>}
+        </Space>
+      </Card>
       <Table rowKey="_id" loading={isLoading} dataSource={data?.items ?? []} scroll={{ x: true }}
-        pagination={{ current: page.page, pageSize: page.limit, total: data?.total, onChange: (p, l) => setPage({ page: p, limit: l }) }}
+        onRow={(e: any) => ({ onDoubleClick: () => nav(`/exams/${e._id}`) })}
+        locale={{ emptyText: active || filters.status ? 'No exams match these filters' : 'No exams yet' }}
+        pagination={{ current: page.page, pageSize: page.limit, total: data?.total, showSizeChanger: true, showTotal: (t) => `${t} exams`, onChange: (p, l) => setPage({ page: p, limit: l }) }}
         columns={[
-          { title: 'Title', render: (_, e: any) => <Link to={`/exams/${e._id}`}>{e.title}</Link> },
-          { title: 'Category', render: (_, e: any) => e.nodeId?.name },
-          { title: 'Type', dataIndex: 'examType', render: (t) => EXAM_TYPES.find((x) => x.value === t)?.label },
-          { title: 'Mode', dataIndex: 'mode' },
-          { title: 'Qs / Marks', render: (_, e: any) => `${e.totalQuestions} / ${e.totalMarks}` },
-          { title: 'Access', render: (_, e: any) => <>{e.access === 'paid' ? <Tag color="gold">{inr(e.priceInr)} · {e.coinPrice} coins</Tag> : <Tag color={e.access === 'premium' ? 'purple' : 'green'}>{e.access}</Tag>}{e.visibility === 'package' && <Tag color="blue">package only</Tag>}{e.visibility === 'daily_practice' && <Tag color="cyan">daily practice only</Tag>}{e.visibility === 'tournament' && <Tag color="orange">tournament only</Tag>}</> },
-          { title: 'Rating', render: (_, e: any) => e.ratingCount ? `${e.ratingAvg}★ (${e.ratingCount})` : '—' },
-          { title: 'Attempts', dataIndex: 'attemptCount' },
-          { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag s={s} /> },
           {
-            title: '', render: (_, e: any) => (
+            title: 'Exam', render: (_, e: any) => (
+              <Space direction="vertical" size={2}>
+                <Link to={`/exams/${e._id}`} style={{ fontWeight: 600 }}>{e.title}</Link>
+                <Space size={4} wrap>
+                  <Tag bordered={false}>{EXAM_TYPES.find((x) => x.value === e.examType)?.label ?? e.examType}</Tag>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>{e.nodeId?.name ?? 'No category'} · {MODE_LABEL[e.mode] ?? e.mode}</Typography.Text>
+                </Space>
+              </Space>
+            ),
+          },
+          { title: 'Paper', render: (_, e: any) => <Space direction="vertical" size={0}><Typography.Text>{e.totalQuestions} questions</Typography.Text><Typography.Text type="secondary" style={{ fontSize: 12 }}>{e.totalMarks} marks · {e.durationMin} min</Typography.Text></Space> },
+          { title: 'Access', render: (_, e: any) => accessTags(e) },
+          { title: 'Students', render: (_, e: any) => <Space direction="vertical" size={0}><Typography.Text>{(e.attemptCount ?? 0).toLocaleString('en-IN')} attempts</Typography.Text><Typography.Text type="secondary" style={{ fontSize: 12 }}>{e.ratingCount ? `${e.ratingAvg}★ (${e.ratingCount})` : 'No ratings yet'}</Typography.Text></Space> },
+          { title: 'Status', dataIndex: 'status', render: (st) => <StatusTag s={st} /> },
+          {
+            title: '', width: 1, render: (_, e: any) => (
               <Space>
-                {e.status === 'published' ? <Button size="small" onClick={() => unpublish.mutate(e._id)}>Unpublish</Button> : <Button size="small" type="primary" onClick={() => publish.mutate(e._id)}>Publish</Button>}
-                <Button size="small" icon={<CopyOutlined />} onClick={() => clone.mutate(e._id)} aria-label="Clone" />
-                <Popconfirm title="Archive this exam?" onConfirm={() => archive.mutate(e._id)}><Button size="small" danger>Archive</Button></Popconfirm>
+                <Button size="small" icon={<EditOutlined />} onClick={() => nav(`/exams/${e._id}`)}>Edit</Button>
+                {e.status === 'published'
+                  ? <Button size="small" onClick={() => unpublish.mutate(e._id)}>Unpublish</Button>
+                  : e.status !== 'archived' && <Button size="small" type="primary" onClick={() => publish.mutate(e._id)}>Publish</Button>}
+                <Dropdown trigger={['click']} menu={{
+                  items: [
+                    { key: 'clone', icon: <CopyOutlined />, label: 'Duplicate as draft' },
+                    ...(e.status !== 'archived' ? [{ key: 'archive', icon: <DeleteOutlined />, label: 'Archive', danger: true }] : []),
+                  ],
+                  onClick: ({ key }) => key === 'clone'
+                    ? clone.mutate(e._id)
+                    : modal.confirm({ title: `Archive "${e.title}"?`, content: 'Students will no longer see it. Past attempts and results are kept.', okText: 'Archive', okButtonProps: { danger: true }, onOk: () => archive.mutateAsync(e._id) }),
+                }}>
+                  <Button size="small" icon={<MoreOutlined />} aria-label="More actions" />
+                </Dropdown>
               </Space>
             ),
           },
