@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Button, Card, Col, Descriptions, Drawer, Form, Input, InputNumber, Modal, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag, Typography } from 'antd';
-import { post, useAction, useGet } from '../api/hooks';
+import { App, Button, Card, Col, Descriptions, Drawer, Form, Input, InputNumber, Modal, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
+import { patch, post, useAction, useGet } from '../api/hooks';
+import { useAuth } from '../auth/AuthContext';
 import { ResourcePage } from '../components/ResourcePage';
 import { RemoteSelect } from '../components/FormFields';
 import { fmtDate, inr, StatusTag, yesNo } from '../components/common';
@@ -101,20 +102,60 @@ export function PlansPage() {
   );
 }
 
+type Flag = { _id: string; key: string; name: string; enabled: boolean; planGated: boolean; paidPlans?: { code: string; name: string }[]; activeSubscribers?: number };
+
+const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
 export function FeaturesPage() {
+  const { modal } = App.useApp();
+  const { can } = useAuth();
+  const toggle = useAction((f: Flag) => patch(`/admin/features/${f._id}`, { enabled: !f.enabled }), { success: 'Saved', invalidate: ['/admin/features'] });
+
+  // switching off a feature that paid plans include takes it away from paying students, so confirm first
+  const flip = (f: Flag) => {
+    const plans = (f.paidPlans ?? []).map((p) => p.name);
+    if (!f.enabled || !f.planGated || !plans.length) return toggle.mutate(f);
+    const n = f.activeSubscribers ?? 0;
+    modal.confirm({
+      title: `Switch off "${f.name}" for everyone?`,
+      content: (
+        <Space direction="vertical">
+          <Typography.Text>{andList(plans)} subscribers will lose this benefit ({n} active subscriber{n === 1 ? '' : 's'}).</Typography.Text>
+          <Typography.Text type="secondary">To change which plans get it, edit the plan in Subscriptions › Plans instead.</Typography.Text>
+        </Space>
+      ),
+      okText: 'Switch off', okButtonProps: { danger: true }, cancelText: 'Keep it on',
+      onOk: () => toggle.mutateAsync(f),
+    });
+  };
+
   return (
-    <ResourcePage cfg={{
-      title: 'Feature flags', description: 'Global kill switch per feature. Plan-gated features are only on for plans that include them.',
-      listUrl: '/admin/features', createUrl: '/admin/features', deleteUrl: (r: any) => `/admin/features/${r._id}`,
+    <ResourcePage<Flag> cfg={{
+      title: 'Feature flags',
+      description: 'Switching a feature off removes it for everyone, including paying students whose plan includes it. To change who gets a feature, edit the plans instead.',
+      listUrl: '/admin/features', createUrl: '/admin/features', deleteUrl: (r) => `/admin/features/${r._id}`,
       columns: [
-        { title: 'Key', dataIndex: 'key', render: (k) => <code>{k}</code> }, { title: 'Name', dataIndex: 'name' }, { title: 'Category', dataIndex: 'category' },
-        { title: 'Enabled', dataIndex: 'enabled', render: yesNo }, { title: 'Plan-gated', dataIndex: 'planGated', render: yesNo }, { title: 'Description', dataIndex: 'description' },
+        { title: 'Feature', render: (_, f) => <Space direction="vertical" size={0}><Typography.Text strong>{f.name}</Typography.Text><code style={{ fontSize: 12 }}>{f.key}</code></Space> },
+        {
+          title: 'Switched on', render: (_, f) => (
+            <Tooltip title={f.enabled ? 'On: available to the students allowed below' : 'Off: nobody can use it, whatever their plan'}>
+              <Switch checked={f.enabled} disabled={!can('features.manage')} loading={toggle.isPending && toggle.variables?._id === f._id} onChange={() => flip(f)} aria-label={`Switch ${f.name}`} />
+            </Tooltip>
+          ),
+        },
+        { title: 'Who gets it', render: (_, f) => (f.planGated ? (f.paidPlans?.length ? <Space size={[4, 4]} wrap>{f.paidPlans.map((p) => <Tag key={p.code} color="gold">{p.name}</Tag>)}</Space> : <Typography.Text type="secondary">Plans that include it</Typography.Text>) : <Tag color="green">Everyone</Tag>) },
+        { title: 'Paying subscribers', render: (_, f) => (f.planGated && f.paidPlans?.length ? (f.activeSubscribers ?? 0).toLocaleString('en-IN') : '—') },
+        { title: 'Category', dataIndex: 'category' },
+        { title: 'Description', dataIndex: 'description' },
       ],
       fields: [
         { name: 'key', label: 'Key', required: true, hideOnEdit: true }, { name: 'name', label: 'Name', required: true }, { name: 'description', label: 'Description', type: 'textarea' },
-        { name: 'category', label: 'Category' }, { name: 'enabled', label: 'Enabled globally', type: 'switch' }, { name: 'planGated', label: 'Only for plans that include it', type: 'switch' },
+        { name: 'category', label: 'Category' },
+        // on/off is changed from the list (with the warning), not from this form
+        { name: 'enabled', label: 'Switched on', type: 'switch', hideOnEdit: true, help: 'Off means nobody can use this feature, whatever their plan.' },
+        { name: 'planGated', label: 'Only for plans that include it', type: 'switch', help: 'On: students get it only if their plan lists it (Subscriptions › Plans). Off: every student gets it.' },
       ],
-      toPayload: ({ key, ...v }: any, editing) => (editing ? v : { key, ...v }),
+      toPayload: ({ key, enabled, ...v }: any, editing) => (editing ? v : { key, enabled, ...v }),
     }} />
   );
 }
