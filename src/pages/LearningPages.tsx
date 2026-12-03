@@ -344,6 +344,20 @@ export function BattlesPage() {
   return (
     <Tabs items={[
       {
+        key: 'cards', label: 'Achievement cards', children: (
+          <SettingsForm settingKey="achievementCards" title="Achievement card rules" extra={<Typography.Text type="secondary">Cards appear only with enough finished tests. Students share by choice, anonymous by default. The app link is optional and carries only this campaign code.</Typography.Text>}>
+            <Row gutter={16}>
+              <Col xs={24} md={12}><Form.Item name="kinds" label="Card types"><Select mode="multiple" options={[['monthly_improvement', 'Monthly improvement'], ['personal_best', 'Personal best'], ['streak', 'Study streak']].map(([value, label]) => ({ value, label }))} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="minTestsPerMonth" label="Tests per month needed"><InputNumber min={2} max={30} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="minAttemptsForBest" label="Attempts for a best"><InputNumber min={2} max={20} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="minStreak" label="Streak days needed"><InputNumber min={2} max={365} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={24} md={12}><Form.Item name="appLink" label="App link (https)"><Input /></Form.Item></Col>
+              <Col xs={24} md={12}><Form.Item name="campaignCode" label="Campaign code"><Input /></Form.Item></Col>
+            </Row>
+          </SettingsForm>
+        ),
+      },
+      {
         key: 'friends', label: 'Friend challenges', children: (<Space direction="vertical" size="large" style={{ width: '100%' }}>
           <SettingsForm settingKey="friendChallenges" title="Friend challenge rules" extra={<Typography.Text type="secondary">Private, unranked, no coins or stakes. Solutions open when a challenge ends.</Typography.Text>}>
             <Row gutter={16}>
