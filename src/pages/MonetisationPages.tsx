@@ -65,6 +65,32 @@ function SubscriptionsTab() {
   );
 }
 
+/** Every plan change is kept. Restoring re-applies an old version (price included) as a new one; it never happens automatically. */
+function PlanHistory() {
+  const { data: plans } = useGet<any[]>('/admin/plans');
+  const [planId, setPlanId] = useState<string>();
+  const [target, setTarget] = useState<any>(null);
+  const [reason, setReason] = useState('');
+  const { data } = useGet<any>(planId ? '/admin/plan-versions' : null, { planId, limit: 50 });
+  const rollback = useAction(({ id, versionId, reason }: any) => post(`/admin/plans/${id}/rollback`, { versionId, reason }), { success: 'Plan restored', invalidate: ['/admin/plan-versions', '/admin/plans'] });
+  return (
+    <Space direction="vertical" style={{ width: '100%' }}>
+      <Select style={{ width: 320 }} placeholder="Choose a plan" value={planId} onChange={setPlanId} options={(plans ?? []).map((p) => ({ value: p._id, label: p.name }))} />
+      <Table size="small" rowKey="_id" dataSource={data?.items ?? []} pagination={false} columns={[
+        { title: 'v', dataIndex: 'version', width: 50 }, { title: 'When', render: (_, v: any) => fmtDate(v.createdAt) }, { title: 'By', render: (_, v: any) => v.changedBy?.name ?? '—' },
+        { title: 'Action', dataIndex: 'action' }, { title: 'Price', render: (_, v: any) => `${inr(v.snapshot.priceInr)} / ${v.snapshot.durationDays}d` },
+        { title: 'Features', render: (_, v: any) => (v.snapshot.features ?? []).length }, { title: 'Reason', dataIndex: 'reason' },
+        { title: '', render: (_, v: any) => <Button size="small" onClick={() => { setReason(''); setTarget(v); }}>Restore</Button> },
+      ]} />
+      <Modal open={!!target} title={`Restore version ${target?.version}?`} okText="Restore" okButtonProps={{ disabled: reason.trim().length < 5 }}
+        onOk={() => { rollback.mutate({ id: planId, versionId: target._id, reason }); setTarget(null); }} onCancel={() => setTarget(null)}>
+        <Typography.Paragraph type="secondary">Changes the live price and features for new purchases. Subscriptions already sold keep their term.</Typography.Paragraph>
+        <Input.TextArea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason" />
+      </Modal>
+    </Space>
+  );
+}
+
 export function PlansPage() {
   const { data: flags } = useGet<any[]>('/admin/features');
   const gated = (flags ?? []).map((f) => ({ value: f.key, label: `${f.name}${f.planGated ? '' : ' (not plan-gated)'}` }));
@@ -97,6 +123,7 @@ export function PlansPage() {
           }} />
         ),
       },
+      { key: 'history', label: 'Plan history', children: <Card><PlanHistory /></Card> },
       { key: 'subs', label: 'Subscriptions', children: <Card><SubscriptionsTab /></Card> },
     ]} />
   );

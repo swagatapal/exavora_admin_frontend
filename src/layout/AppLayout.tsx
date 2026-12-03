@@ -27,6 +27,7 @@ export const NAV = [
     { key: '/packages', label: 'Packages', icon: <ShopOutlined />, perm: 'packages.manage' },
     { key: '/plans', label: 'Plans & Subscriptions', icon: <CrownOutlined />, perm: 'subscriptions.manage' },
     { key: '/features', label: 'Feature Flags', icon: <FlagOutlined />, perm: 'features.manage' },
+    { key: '/experiments', label: 'Experiments', icon: <ExperimentOutlined />, perm: 'features.manage' },
     { key: '/orders', label: 'Payments', icon: <BankOutlined />, perm: 'payments.manage' },
     { key: '/ads', label: 'Advertisements', icon: <NotificationOutlined />, perm: 'ads.manage' },
   ] },

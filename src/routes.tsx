@@ -9,6 +9,7 @@ import { CatalogPage, SubjectsPage } from './pages/CatalogPages';
 import { QuestionsPage } from './pages/QuestionsPage';
 import { QuestionReportsPage } from './pages/QuestionReportsPage';
 import { OpportunitiesPage } from './pages/OpportunitiesPage';
+import { ExperimentsPage } from './pages/ExperimentsPage';
 import { ExamsPage, ExamBuilderPage, DailyPracticePage } from './pages/ExamPages';
 import { PackagesPage, PlansPage, FeaturesPage, OrdersPage, AdsPage } from './pages/MonetisationPages';
 import { WalletPage, CoinsPage, GiftCardsPage, LeaderboardsPage, ReferralsPage, RewardStorePage } from './pages/RewardPages';
@@ -42,6 +43,7 @@ export function AppRoutes() {
         <Route path="flashcards" element={g('flashcards.manage', <FlashcardsPage />)} />
         <Route path="daily-practice" element={g('exams.manage', <DailyPracticePage />)} />
         <Route path="learning" element={g('exams.manage', <LearningSettingsPage />)} />
+        <Route path="experiments" element={g('features.manage', <ExperimentsPage />)} />
         <Route path="opportunities" element={g('exams.manage', <OpportunitiesPage />)} />
         <Route path="battles" element={g('leaderboards.manage', <BattlesPage />)} />
         <Route path="community" element={g('community.manage', <CommunityPage />)} />
