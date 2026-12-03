@@ -21,6 +21,7 @@ export const NAV = [
     { key: '/flashcards', label: 'Flashcards', icon: <ReadOutlined />, perm: 'flashcards.manage' },
     { key: '/daily-practice', label: 'Daily practice', icon: <CalendarOutlined />, perm: 'exams.manage' },
     { key: '/learning', label: 'Learning intelligence', icon: <ExperimentOutlined />, perm: 'exams.manage' },
+    { key: '/opportunities', label: 'Exam opportunities', icon: <CalendarOutlined />, perm: 'exams.manage' },
   ] },
   { key: 'monetisation', label: 'Monetisation', icon: <ShopOutlined />, children: [
     { key: '/packages', label: 'Packages', icon: <ShopOutlined />, perm: 'packages.manage' },
