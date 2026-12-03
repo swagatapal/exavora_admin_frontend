@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import dayjs from 'dayjs';
 import { Alert, Button, Col, Descriptions, Drawer, Form, Input, InputNumber, Popconfirm, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag, Typography } from 'antd';
 import { del, patch, post, put, useAction, useGet } from '../api/hooks';
 import { RemoteSelect } from '../components/FormFields';
@@ -344,6 +345,30 @@ export function BattlesPage() {
   return (
     <Tabs items={[
       {
+        key: 'seasons', label: 'Seasons', children: (<Space direction="vertical" size="large" style={{ width: '100%' }}>
+          <SeasonsAdmin />
+          <SettingsForm settingKey="leagues" title="League rules" extra={<Typography.Text type="secondary">Rating = average % on the first attempt of each season paper. Students are unranked until they finish the minimum papers. No rewards are attached.</Typography.Text>}>
+            <Row gutter={16}>
+              <Col xs={12} md={6}><Form.Item name="minPapers" label="Papers to leave provisional"><InputNumber min={1} max={20} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="size" label="Standings shown"><InputNumber min={10} max={200} style={{ width: '100%' }} /></Form.Item></Col>
+            </Row>
+            <Form.List name="divisions">
+              {(fields, { add, remove }) => (<>
+                {fields.map((f) => (
+                  <Space key={f.key} align="baseline">
+                    <Form.Item name={[f.name, 'key']} label="Key" rules={[{ required: true }]}><Input style={{ width: 120 }} /></Form.Item>
+                    <Form.Item name={[f.name, 'name']} label="Name" rules={[{ required: true }]}><Input style={{ width: 160 }} /></Form.Item>
+                    <Form.Item name={[f.name, 'minRating']} label="Rating floor (0-100)" rules={[{ required: true }]}><InputNumber min={0} max={100} /></Form.Item>
+                    <Button onClick={() => remove(f.name)}>Remove</Button>
+                  </Space>
+                ))}
+                <Button onClick={() => add({ key: '', name: '', minRating: 0 })}>Add division</Button>
+              </>)}
+            </Form.List>
+          </SettingsForm>
+        </Space>),
+      },
+      {
         key: 'cards', label: 'Achievement cards', children: (
           <SettingsForm settingKey="achievementCards" title="Achievement card rules" extra={<Typography.Text type="secondary">Cards appear only with enough finished tests. Students share by choice, anonymous by default. The app link is optional and carries only this campaign code.</Typography.Text>}>
             <Row gutter={16}>
@@ -519,4 +544,38 @@ export function CommunityPage() {
     ]} />
     <CircleDrawer circle={open} onClose={() => setOpen(null)} />
   </>);
+}
+
+/** Seasons (F04): a window over papers an admin lists as equivalent for one target exam. Draft → active → closed (standings frozen once). */
+function SeasonsAdmin() {
+  const inv = { invalidate: ['/admin/seasons'] };
+  const publish = useAction((id: string) => post(`/admin/seasons/${id}/publish`, {}), { success: 'Season is live', ...inv });
+  const close = useAction((id: string) => post(`/admin/seasons/${id}/close`, {}), { success: 'Season closed; standings frozen', ...inv });
+  return (
+    <ResourcePage cfg={{
+      title: 'Seasons',
+      description: 'Only the papers listed here count, so scores are comparable. Papers and dates are locked once a season is live.',
+      listUrl: '/admin/seasons', createLabel: 'New season',
+      columns: [
+        { title: 'Season', render: (_, r: any) => <Space direction="vertical" size={0}><Typography.Text strong>{r.name}</Typography.Text><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.targetId?.name ?? '—'} · {r.examIds?.length ?? 0} papers</Typography.Text></Space> },
+        { title: 'Window', render: (_, r: any) => `${fmtDate(r.startsAt)} → ${fmtDate(r.endsAt)}` },
+        { title: 'Status', width: 110, render: (_, r: any) => <Tag color={r.status === 'active' ? 'green' : r.status === 'closed' ? 'default' : 'blue'}>{r.status}</Tag> },
+      ],
+      rowActions: (r: any) => (
+        <Space>
+          {r.status === 'draft' && <Button size="small" type="primary" onClick={() => publish.mutate(r._id)}>Publish</Button>}
+          {r.status === 'active' && <Popconfirm title="Close and freeze the standings?" onConfirm={() => close.mutate(r._id)}><Button size="small" danger>Close</Button></Popconfirm>}
+        </Space>
+      ),
+      toForm: (r: any) => ({ ...r, targetId: r.targetId?._id ?? r.targetId, startsAt: r.startsAt ? dayjs(r.startsAt) : undefined, endsAt: r.endsAt ? dayjs(r.endsAt) : undefined }),
+      toPayload: (v: any) => ({ name: v.name, targetId: v.targetId, examIds: v.examIds ?? [], startsAt: v.startsAt?.toISOString(), endsAt: v.endsAt?.toISOString() }),
+      fields: [
+        { name: 'name', label: 'Name', required: true, placeholder: 'CTET winter season' },
+        { name: 'targetId', label: 'Target exam', type: 'remote', required: true, remote: { url: '/admin/catalog/tree' } },
+        { name: 'examIds', label: 'Equivalent papers that count', type: 'remoteMulti', remote: { url: '/admin/exams', labelKey: 'title' } },
+        { name: 'startsAt', label: 'Starts', type: 'date', required: true, span: 'half' },
+        { name: 'endsAt', label: 'Ends', type: 'date', required: true, span: 'half' },
+      ],
+    }} />
+  );
 }
