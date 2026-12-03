@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
-import { Alert, Button, Col, Descriptions, Drawer, Form, Input, InputNumber, Popconfirm, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, Button, Col, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag, Typography } from 'antd';
 import { del, patch, post, put, useAction, useGet } from '../api/hooks';
 import { RemoteSelect } from '../components/FormFields';
 import { ResourcePage } from '../components/ResourcePage';
 import { SettingsForm } from '../components/SettingsForm';
+import { useAuth } from '../auth/AuthContext';
 import { fmtDate, StatusTag } from '../components/common';
 
 const WEIGHTS: [string, string][] = [
@@ -345,6 +346,14 @@ export function BattlesPage() {
   return (
     <Tabs items={[
       {
+        key: 'affairs', label: 'Current affairs', children: (<Space direction="vertical" size="large" style={{ width: '100%' }}>
+          <CurrentAffairsAdmin />
+          <SettingsForm settingKey="currentAffairs" title="Allowed sources" extra={<Typography.Text type="secondary">Stories cite one of these domains (sub-domains included). Write the story in your own words; never paste a full article.</Typography.Text>}>
+            <Form.Item name="allowedDomains" label="Allowed source domains"><Select mode="tags" tokenSeparators={[',', ' ']} /></Form.Item>
+          </SettingsForm>
+        </Space>),
+      },
+      {
         key: 'seasons', label: 'Seasons', children: (<Space direction="vertical" size="large" style={{ width: '100%' }}>
           <SeasonsAdmin />
           <SettingsForm settingKey="leagues" title="League rules" extra={<Typography.Text type="secondary">Rating = average % on the first attempt of each season paper. Students are unranked until they finish the minimum papers. No rewards are attached.</Typography.Text>}>
@@ -577,5 +586,65 @@ function SeasonsAdmin() {
         { name: 'endsAt', label: 'Ends', type: 'date', required: true, span: 'half' },
       ],
     }} />
+  );
+}
+
+const CA_COLOR: Record<string, string> = { draft: 'default', reviewed: 'blue', published: 'green', withdrawn: 'red' };
+
+/** Current affairs (F17) editorial queue: draft → reviewed by another person → published. Live stories change only through a public correction. */
+function CurrentAffairsAdmin() {
+  const { user } = useAuth();
+  const inv = { invalidate: ['/admin/current-affairs'] };
+  const review = useAction((id: string) => post(`/admin/current-affairs/${id}/review`, {}), { success: 'Reviewed', ...inv });
+  const publish = useAction((id: string) => post(`/admin/current-affairs/${id}/publish`, {}), { success: 'Published', ...inv });
+  const withdraw = useAction((id: string) => post(`/admin/current-affairs/${id}/withdraw`, {}), { success: 'Withdrawn', ...inv });
+  const correct = useAction(({ id, note }: { id: string; note: string }) => post(`/admin/current-affairs/${id}/correct`, { note }), { success: 'Correction published; linked questions pulled', ...inv });
+  const [fixing, setFixing] = useState<any>(null);
+  const [note, setNote] = useState('');
+  return (
+    <>
+      <ResourcePage cfg={{
+        title: 'Current affairs stories',
+        description: 'Facts, background and commentary are kept apart. Link only reviewed, published questions. A second person must review before publishing.',
+        listUrl: '/admin/current-affairs', createLabel: 'New story', drawerWidth: 720,
+        columns: [
+          { title: 'Story', render: (_, r: any) => <Space direction="vertical" size={0}><Typography.Text strong>{r.title}</Typography.Text><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.sourceName} · {fmtDate(r.sourcePublishedAt)} · {r.questionIds?.length ?? 0} questions</Typography.Text></Space> },
+          { title: 'Status', width: 190, render: (_, r: any) => <Space direction="vertical" size={0}><Tag color={CA_COLOR[r.status]}>{r.status}{r.corrections?.length ? ` · ${r.corrections.length} correction(s)` : ''}</Tag><Typography.Text type="secondary" style={{ fontSize: 12 }}>edited by {r.updatedBy?.name ?? '—'}{r.reviewedBy ? ` · reviewed by ${r.reviewedBy.name}` : ''}</Typography.Text></Space> },
+        ],
+        rowActions: (r: any) => (
+          <Space>
+            <a href={r.sourceUrl} target="_blank" rel="noreferrer noopener">Source</a>
+            {r.status === 'draft' && <Button size="small" disabled={r.updatedBy?._id === user?._id} onClick={() => review.mutate(r._id)}>Review</Button>}
+            {r.status === 'reviewed' && <Button size="small" type="primary" onClick={() => publish.mutate(r._id)}>Publish</Button>}
+            {r.status === 'published' && <Button size="small" danger onClick={() => { setNote(''); setFixing(r); }}>Correct</Button>}
+            {r.status !== 'withdrawn' && <Popconfirm title="Withdraw this story?" onConfirm={() => withdraw.mutate(r._id)}><Button size="small">Withdraw</Button></Popconfirm>}
+          </Space>
+        ),
+        toForm: (r: any) => ({ ...r, targetIds: (r.targetIds ?? []).map((t: any) => t._id ?? t), questionIds: (r.questionIds ?? []).map(String), sourcePublishedAt: r.sourcePublishedAt ? dayjs(r.sourcePublishedAt) : undefined }),
+        toPayload: (v: any) => ({
+          title: v.title, facts: v.facts, background: v.background || undefined, commentary: v.commentary || undefined, titleHi: v.titleHi || undefined, factsHi: v.factsHi || undefined,
+          sourceUrl: v.sourceUrl, sourceName: v.sourceName, sourcePublishedAt: v.sourcePublishedAt?.toISOString(), topic: v.topic || undefined, targetIds: v.targetIds ?? [], questionIds: v.questionIds ?? [],
+        }),
+        fields: [
+          { name: 'title', label: 'Headline (your own words)', required: true },
+          { name: 'facts', label: 'What happened (facts only)', type: 'textarea', required: true },
+          { name: 'background', label: 'Background for the exam', type: 'textarea' },
+          { name: 'commentary', label: 'Commentary (shown as opinion)', type: 'textarea' },
+          { name: 'titleHi', label: 'Headline (Hindi)', span: 'half' },
+          { name: 'factsHi', label: 'Facts (Hindi)', type: 'textarea', span: 'half' },
+          { name: 'sourceName', label: 'Source', required: true, span: 'half' },
+          { name: 'sourcePublishedAt', label: 'Source published on', type: 'day', required: true, span: 'half' },
+          { name: 'sourceUrl', label: 'Source link', required: true, help: 'https on an allowed domain (Allowed sources below).' },
+          { name: 'topic', label: 'Topic', span: 'half' },
+          { name: 'targetIds', label: 'Target exams', type: 'remoteMulti', remote: { url: '/admin/catalog/tree' }, span: 'half' },
+          { name: 'questionIds', label: 'Reviewed question IDs (published only)', type: 'tags' },
+        ],
+      }} />
+      <Modal open={!!fixing} title={`Correct "${fixing?.title}"?`} okText="Publish correction" okButtonProps={{ danger: true, disabled: !note.trim() }}
+        onOk={() => { correct.mutate({ id: fixing._id, note }); setFixing(null); }} onCancel={() => setFixing(null)}>
+        <Typography.Paragraph type="secondary">The story goes back to draft, the correction is recorded, and its linked questions leave the bank until re-reviewed.</Typography.Paragraph>
+        <Input.TextArea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What was wrong" />
+      </Modal>
+    </>
   );
 }
