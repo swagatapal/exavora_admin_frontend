@@ -16,10 +16,11 @@ export const NAV = [
     { key: '/catalog', label: 'Categories', icon: <PartitionOutlined />, perm: 'catalog.manage' },
     { key: '/subjects', label: 'Subjects & Topics', icon: <BookOutlined />, perm: 'catalog.manage' },
     { key: '/questions', label: 'Question Bank', icon: <QuestionCircleOutlined />, perm: 'questions.manage' },
+    { key: '/question-reports', label: 'Question reports', icon: <QuestionCircleOutlined />, perm: 'questions.manage' },
     { key: '/exams', label: 'Exams', icon: <FileTextOutlined />, perm: 'exams.manage' },
     { key: '/flashcards', label: 'Flashcards', icon: <ReadOutlined />, perm: 'flashcards.manage' },
     { key: '/daily-practice', label: 'Daily practice', icon: <CalendarOutlined />, perm: 'exams.manage' },
-    { key: '/learning', label: 'Readiness & revision', icon: <ExperimentOutlined />, perm: 'exams.manage' },
+    { key: '/learning', label: 'Learning intelligence', icon: <ExperimentOutlined />, perm: 'exams.manage' },
   ] },
   { key: 'monetisation', label: 'Monetisation', icon: <ShopOutlined />, children: [
     { key: '/packages', label: 'Packages', icon: <ShopOutlined />, perm: 'packages.manage' },
@@ -31,6 +32,7 @@ export const NAV = [
   { key: 'rewards', label: 'Coins & Rewards', icon: <WalletOutlined />, children: [
     { key: '/wallet', label: 'Wallet Ledger', icon: <WalletOutlined />, perm: 'wallet.manage' },
     { key: '/coins', label: 'Coin Rules', icon: <WalletOutlined />, perm: 'coins.manage' },
+    { key: '/reward-store', label: 'Reward store', icon: <GiftOutlined />, perm: 'coins.manage' },
     { key: '/gift-cards', label: 'Gift Cards', icon: <GiftOutlined />, perm: 'giftcards.manage' },
     { key: '/leaderboards', label: 'Leaderboards', icon: <TrophyOutlined />, perm: 'leaderboards.manage' },
     { key: '/battles', label: 'Quiz battles', icon: <ThunderboltOutlined />, perm: 'leaderboards.manage' },

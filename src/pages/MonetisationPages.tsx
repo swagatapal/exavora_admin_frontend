@@ -102,7 +102,7 @@ export function PlansPage() {
   );
 }
 
-type Flag = { _id: string; key: string; name: string; enabled: boolean; planGated: boolean; paidPlans?: { code: string; name: string }[]; activeSubscribers?: number };
+type Flag = { _id: string; key: string; name: string; enabled: boolean; planGated: boolean; rolloutPercent?: number; paidPlans?: { code: string; name: string }[]; activeSubscribers?: number };
 
 const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
@@ -144,6 +144,7 @@ export function FeaturesPage() {
           ),
         },
         { title: 'Who gets it', render: (_, f) => (f.planGated ? (f.paidPlans?.length ? <Space size={[4, 4]} wrap>{f.paidPlans.map((p) => <Tag key={p.code} color="gold">{p.name}</Tag>)}</Space> : <Typography.Text type="secondary">Plans that include it</Typography.Text>) : <Tag color="green">Everyone</Tag>) },
+        { title: 'Rollout', render: (_, f) => ((f.rolloutPercent ?? 100) < 100 ? <Tooltip title="Share of students who get it; each student stays in the same group as the percentage grows"><Tag color="blue">{f.rolloutPercent}%</Tag></Tooltip> : <Typography.Text type="secondary">100%</Typography.Text>) },
         { title: 'Paying subscribers', render: (_, f) => (f.planGated && f.paidPlans?.length ? (f.activeSubscribers ?? 0).toLocaleString('en-IN') : '—') },
         { title: 'Category', dataIndex: 'category' },
         { title: 'Description', dataIndex: 'description' },
@@ -154,6 +155,7 @@ export function FeaturesPage() {
         // on/off is changed from the list (with the warning), not from this form
         { name: 'enabled', label: 'Switched on', type: 'switch', hideOnEdit: true, help: 'Off means nobody can use this feature, whatever their plan.' },
         { name: 'planGated', label: 'Only for plans that include it', type: 'switch', help: 'On: students get it only if their plan lists it (Subscriptions › Plans). Off: every student gets it.' },
+        { name: 'rolloutPercent', label: 'Rollout (%)', type: 'number', min: 0, help: 'Gradual release: 0-100 % of students (a fixed group per student). Applied before the plan check. Leave empty for 100 %.' },
       ],
       toPayload: ({ key, enabled, ...v }: any, editing) => (editing ? v : { key, enabled, ...v }),
     }} />

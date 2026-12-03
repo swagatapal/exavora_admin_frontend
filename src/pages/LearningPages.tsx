@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Col, Descriptions, Drawer, Form, Input, InputNumber, Popconfirm, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag, Typography } from 'antd';
-import { del, patch, post, useAction, useGet } from '../api/hooks';
+import { del, patch, post, put, useAction, useGet } from '../api/hooks';
+import { RemoteSelect } from '../components/FormFields';
 import { ResourcePage } from '../components/ResourcePage';
 import { SettingsForm } from '../components/SettingsForm';
 import { fmtDate, StatusTag } from '../components/common';
@@ -11,14 +12,305 @@ const WEIGHTS: [string, string][] = [
 ];
 const toNumbers = (v: unknown[]) => (v ?? []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
 
-/** Readiness index weights and the spaced-repetition schedule. */
+/** Outbox health, failed events, and the bounded backfill / recompute / replay tools for the concept-mastery worker. */
+function IntelligenceOps() {
+  const { data, isLoading, refetch } = useGet<any>('/admin/intelligence/status');
+  const [cursor, setCursor] = useState<{ backfill?: string | null; recompute?: string | null }>({});
+  const [attemptId, setAttemptId] = useState('');
+  const [reason, setReason] = useState('');
+  const inv = { invalidate: ['/admin/intelligence/status'] };
+  const backfill = useAction((dryRun: boolean) => post('/admin/intelligence/backfill', { limit: 500, after: cursor.backfill ?? undefined, dryRun }), inv);
+  const recompute = useAction(() => post('/admin/intelligence/recompute', { limit: 200, after: cursor.recompute ?? undefined }), { success: 'Recomputed', ...inv });
+  const process = useAction(() => post('/admin/intelligence/process', {}), { success: 'Worker ran', ...inv });
+  const retry = useAction((id: string) => post(`/admin/intelligence/events/${id}/retry`, {}), { success: 'Queued again', ...inv });
+  const replay = useAction(() => post(`/admin/intelligence/attempts/${attemptId.trim()}/replay`, { reason: reason.trim() }), { success: 'Replay queued', ...inv });
+  const e = data?.events ?? {};
+  return (
+    <Space direction="vertical" size="large" style={{ width: '100%' }}>
+      <Alert type="info" showIcon message="Every submitted attempt becomes a learning event. A background worker (every 30 s) turns events into evidence and concept mastery. Exam submission never waits for it." />
+      <Row gutter={16}>
+        <Col xs={12} md={4}><Statistic loading={isLoading} title="Pending" value={e.pending ?? 0} /></Col>
+        <Col xs={12} md={4}><Statistic loading={isLoading} title="Processing" value={e.processing ?? 0} /></Col>
+        <Col xs={12} md={4}><Statistic loading={isLoading} title="Done (retained)" value={e.done ?? 0} /></Col>
+        <Col xs={12} md={4}><Statistic loading={isLoading} title="Failed" value={e.failed ?? 0} valueStyle={e.failed ? { color: '#DC2626' } : undefined} /></Col>
+        <Col xs={12} md={4}><Statistic loading={isLoading} title="Evidence rows" value={data?.evidence ?? 0} /></Col>
+        <Col xs={12} md={4}><Statistic loading={isLoading} title="Mastery rows" value={data?.mastery ?? 0} /></Col>
+      </Row>
+      <Descriptions size="small" column={{ xs: 1, md: 3 }} bordered>
+        <Descriptions.Item label="Algorithm">{data?.algorithmVersion ?? '—'}</Descriptions.Item>
+        <Descriptions.Item label="Oldest pending">{data?.oldestPendingAt ? fmtDate(data.oldestPendingAt) : 'None'}</Descriptions.Item>
+        <Descriptions.Item label="Worker"><Space><Button size="small" onClick={() => process.mutate(undefined)} loading={process.isPending}>Run now</Button><Button size="small" onClick={() => refetch()}>Refresh</Button></Space></Descriptions.Item>
+      </Descriptions>
+      <Row gutter={16}>
+        <Col xs={24} md={12}>
+          <Descriptions title="Backfill from past attempts" size="small" column={1} bordered extra={<Typography.Text type="secondary">500 attempts per batch, safe to repeat</Typography.Text>}>
+            <Descriptions.Item label="Next batch starts after">{cursor.backfill ?? 'the beginning'}</Descriptions.Item>
+            <Descriptions.Item label="Last batch">{backfill.data ? `${backfill.data.scanned} scanned, ${backfill.data.enqueued} new${backfill.data.dryRun ? ' (dry run)' : ''}${backfill.data.next ? '' : ' · finished'}` : '—'}</Descriptions.Item>
+            <Descriptions.Item label="Run">
+              <Space wrap>
+                <Button onClick={() => backfill.mutate(true)} loading={backfill.isPending}>Dry run</Button>
+                <Popconfirm title="Queue the next batch of past attempts?" onConfirm={() => backfill.mutateAsync(false).then((r: any) => setCursor((c) => ({ ...c, backfill: r.next })))}>
+                  <Button type="primary" loading={backfill.isPending}>Run next batch</Button>
+                </Popconfirm>
+                {cursor.backfill && <Button type="link" onClick={() => setCursor((c) => ({ ...c, backfill: undefined }))}>Start over</Button>}
+              </Space>
+            </Descriptions.Item>
+          </Descriptions>
+        </Col>
+        <Col xs={24} md={12}>
+          <Descriptions title="Recompute mastery" size="small" column={1} bordered extra={<Typography.Text type="secondary">After changing decay or weight settings</Typography.Text>}>
+            <Descriptions.Item label="Next batch starts after">{cursor.recompute ?? 'the beginning'}</Descriptions.Item>
+            <Descriptions.Item label="Run">
+              <Popconfirm title="Recompute the next 200 students?" onConfirm={() => recompute.mutateAsync(undefined).then((r: any) => setCursor((c) => ({ ...c, recompute: r.next })))}>
+                <Button loading={recompute.isPending}>Recompute next batch</Button>
+              </Popconfirm>
+            </Descriptions.Item>
+          </Descriptions>
+        </Col>
+      </Row>
+      <Descriptions title="Replay one attempt" size="small" column={1} bordered extra={<Typography.Text type="secondary">After a score or answer-key correction; the old evidence is replaced</Typography.Text>}>
+        <Descriptions.Item label="Attempt">
+          <Space wrap>
+            <Input placeholder="Attempt id" value={attemptId} onChange={(ev) => setAttemptId(ev.target.value)} style={{ width: 240 }} aria-label="Attempt id" />
+            <Input placeholder="Reason (kept in the event)" value={reason} onChange={(ev) => setReason(ev.target.value)} style={{ width: 280 }} maxLength={300} aria-label="Reason" />
+            <Button disabled={!/^[a-f0-9]{24}$/i.test(attemptId.trim()) || !reason.trim()} loading={replay.isPending} onClick={() => replay.mutate(undefined)}>Replay</Button>
+          </Space>
+        </Descriptions.Item>
+      </Descriptions>
+      <Table size="small" rowKey="_id" loading={isLoading} dataSource={data?.failed ?? []} pagination={false} title={() => <Typography.Text strong>Failed events (latest 50)</Typography.Text>}
+        locale={{ emptyText: 'No failed events' }}
+        columns={[
+          { title: 'Event', dataIndex: 'eventId', render: (v: string) => <code style={{ fontSize: 12 }}>{v}</code> },
+          { title: 'Tries', dataIndex: 'tries', width: 70 },
+          { title: 'Error', dataIndex: 'lastError', ellipsis: true },
+          { title: 'Next retry', width: 170, render: (_, r: any) => fmtDate(r.nextRetryAt) },
+          { title: '', width: 90, render: (_, r: any) => <Button size="small" loading={retry.isPending && retry.variables === r._id} onClick={() => retry.mutate(r._id)}>Retry</Button> },
+        ]} />
+    </Space>
+  );
+}
+
+type SyllabusRow = { conceptId?: string; weight?: number; estimated?: boolean; source?: string | null };
+
+/**
+ * Syllabus weights per target (F10). Saved as a whole; every save is a new version. A weight is "official" only with a
+ * source (notification, official pattern); everything else is shown to students as estimated.
+ */
+function SyllabusEditor() {
+  const [target, setTarget] = useState<string | undefined>();
+  const { data, isLoading } = useGet<any>(target ? `/admin/syllabus/${target}` : null);
+  const { data: subjects } = useGet<any[]>('/admin/subjects');
+  const [rows, setRows] = useState<SyllabusRow[]>([]);
+  useEffect(() => setRows(data?.concepts ?? []), [data]);
+  const topicOptions = useMemo(() => (subjects ?? []).flatMap((s: any) => s.topics.map((t: any) => ({ label: `${s.name} › ${t.name}`, value: t._id }))), [subjects]);
+  const total = rows.reduce((n, r) => n + (r.weight ?? 0), 0);
+  const save = useAction(() => put(`/admin/syllabus/${target}`, { concepts: rows.filter((r) => r.conceptId && r.weight) }), { success: 'Syllabus saved as a new version', invalidate: [`/admin/syllabus/${target}`] });
+  const set = (i: number, patchRow: SyllabusRow) => setRows((rs) => rs.map((r, k) => (k === i ? { ...r, ...patchRow } : r)));
+  return (
+    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+      <Alert type="info" showIcon message="Students see the concept map as exactly this syllabus, with coverage weighted by these numbers. Concepts without enough evidence count as unknown, never as 0 %." />
+      <Space wrap>
+        <Typography.Text strong>Target exam</Typography.Text>
+        <RemoteSelect url="/admin/catalog/tree" value={target} onChange={setTarget} placeholder="Choose a target" style={{ width: 320 }} />
+        {data && <Tag>version {data.version}</Tag>}
+        {target && <Tag color={Math.abs(total - 100) < 0.01 ? 'green' : 'orange'}>total weight {Math.round(total * 10) / 10}</Tag>}
+      </Space>
+      {target && (
+        <Table<SyllabusRow> size="small" loading={isLoading} pagination={false} rowKey={(_, i) => String(i)} dataSource={rows}
+          locale={{ emptyText: 'No syllabus yet. Add the concepts of this exam.' }}
+          columns={[
+            { title: 'Concept', render: (_, r, i) => <Select showSearch optionFilterProp="label" style={{ width: 320 }} value={r.conceptId} options={topicOptions} onChange={(v) => set(i, { conceptId: v })} aria-label="Concept" /> },
+            { title: 'Weight', width: 120, render: (_, r, i) => <InputNumber min={0.1} max={100} value={r.weight} onChange={(v) => set(i, { weight: v ?? undefined })} aria-label="Weight" /> },
+            { title: 'Official', width: 90, render: (_, r, i) => <Switch checked={r.estimated === false} onChange={(v) => set(i, { estimated: !v })} aria-label="Official weight" /> },
+            { title: 'Source (required for official)', render: (_, r, i) => <Input value={r.source ?? ''} maxLength={300} onChange={(e) => set(i, { source: e.target.value })} placeholder="e.g. official notification, year" aria-label="Source" /> },
+            { title: '', width: 60, render: (_, __, i) => <Button size="small" danger onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))}>Remove</Button> },
+          ]} />
+      )}
+      {target && (
+        <Space>
+          <Button onClick={() => setRows((rs) => [...rs, { estimated: true }])}>Add concept</Button>
+          <Popconfirm title="Save as a new syllabus version?" onConfirm={() => save.mutateAsync(undefined)}><Button type="primary" loading={save.isPending}>Save</Button></Popconfirm>
+        </Space>
+      )}
+    </Space>
+  );
+}
+
+/** Learning intelligence: concept mastery rules and operations, readiness index weights and the spaced-repetition schedule. */
 export function LearningSettingsPage() {
   return (
     <Tabs items={[
       {
+        key: 'mastery', label: 'Concept mastery', children: (
+          <SettingsForm settingKey="intelligence" title="Mastery rules (algorithm m1)" extra={<Typography.Text type="secondary">Score = (weighted correct + 2) / (weighted answers + 4). Thresholds apply immediately; weights need a recompute.</Typography.Text>}>
+            <Row gutter={16}>
+              <Col xs={12} md={6}><Form.Item name="minItems" label="Min. questions before any verdict" help="Below this: insufficient evidence"><InputNumber min={1} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="practicingScore" label="Practising from score"><InputNumber min={0.05} max={1} step={0.05} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="masteredScore" label="Mastered from score"><InputNumber min={0.05} max={1} step={0.05} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="masteredItems" label="Mastered needs questions"><InputNumber min={1} max={500} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="delayedCheckDays" label="Delayed check (days)" help="A correct answer this long after the first one"><InputNumber min={0} max={60} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="revisionAfterDays" label="Needs revision after (days idle)"><InputNumber min={1} max={365} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="halfLifeDays" label="Evidence half-life (days)" help="Needs recompute"><InputNumber min={1} max={3650} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="repeatWeight" label="Weight of a repeated question" help="Needs recompute"><InputNumber min={0.05} max={1} step={0.05} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="maxWeightPerQuestion" label="Max weight per question" help="Needs recompute"><InputNumber min={1} max={10} step={0.5} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="practiceSize" label="Questions per concept practice"><InputNumber min={3} max={50} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="eventRetentionDays" label="Keep processed events (days)"><InputNumber min={7} max={3650} style={{ width: '100%' }} /></Form.Item></Col>
+            </Row>
+          </SettingsForm>
+        ),
+      },
+      { key: 'ops', label: 'Mastery operations', children: <IntelligenceOps /> },
+      { key: 'syllabus', label: 'Syllabus weights', children: <SyllabusEditor /> },
+      {
+        key: 'tutor', label: 'AI tutor', children: (
+          <Space direction="vertical" size="large" style={{ width: '100%' }}>
+            <SettingsForm settingKey="tutor" title="AI tutor" extra={<Typography.Text type="secondary">Off switch: Feature flags › AI tutor. A plan can override the allowance with limit "tutorMessages" (-1 = unlimited).</Typography.Text>}>
+              <Row gutter={16}>
+                <Col xs={12} md={6}><Form.Item name="defaultMonthlyMessages" label="Messages per student per month"><InputNumber min={0} max={10000} style={{ width: '100%' }} /></Form.Item></Col>
+                <Col xs={12} md={6}><Form.Item name="maxHistory" label="Earlier turns sent with each message"><InputNumber min={0} max={12} style={{ width: '100%' }} /></Form.Item></Col>
+              </Row>
+            </SettingsForm>
+            <ResourcePage cfg={{
+              title: 'Reported tutor replies', description: 'Replies students flagged as wrong or unhelpful. Check the question and fix its explanation or answer key if needed.',
+              listUrl: '/admin/tutor/reports', fields: [],
+              columns: [
+                { title: 'When', width: 160, render: (_, m: any) => fmtDate(m.createdAt) },
+                { title: 'Student asked', render: (_, m: any) => <Typography.Paragraph ellipsis={{ rows: 2 }} style={{ margin: 0 }}>{m.text}</Typography.Paragraph> },
+                { title: 'Tutor replied', render: (_, m: any) => <Typography.Paragraph ellipsis={{ rows: 3, expandable: true }} style={{ margin: 0 }}>{m.reply}</Typography.Paragraph> },
+                { title: 'Report', render: (_, m: any) => m.reportReason },
+                { title: 'Mode · prompt', width: 120, render: (_, m: any) => `${m.mode} · ${m.promptVersion}` },
+              ],
+            }} />
+          </Space>
+        ),
+      },
+      {
+        key: 'adaptive', label: 'Adaptive practice', children: (
+          <SettingsForm settingKey="adaptive" title="Adaptive practice (policy a1)" extra={<Typography.Text type="secondary">The server picks each next question: harder after a run of right answers, easier (then a prerequisite) after a run of wrong ones.</Typography.Text>}>
+            <Row gutter={16}>
+              <Col xs={12} md={4}><Form.Item name="upAfter" label="Right in a row to go harder"><InputNumber min={1} max={5} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="downAfter" label="Wrong in a row to go easier"><InputNumber min={1} max={5} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="startLevel" label="Start level (no history)"><Select options={['easy', 'medium', 'hard'].map((v) => ({ value: v, label: v }))} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="defaultQuestions" label="Questions per session"><InputNumber min={5} max={20} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="maxQuestions" label="Most a student can ask for"><InputNumber min={5} max={50} style={{ width: '100%' }} /></Form.Item></Col>
+            </Row>
+          </SettingsForm>
+        ),
+      },
+      {
+        key: 'comeback', label: 'Comeback mode', children: (
+          <SettingsForm settingKey="comeback" title="Comeback mode" extra={<Typography.Text type="secondary">Shown in the app only (no push). Never changes streaks, coins or finished work.</Typography.Text>}>
+            <Row gutter={16}>
+              <Col xs={12} md={6}><Form.Item name="inactivityDays" label="Offer after (days away)"><InputNumber min={2} max={90} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="cooldownDays" label={'"Not now" hides it for (days)'}><InputNumber min={1} max={90} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="restartDays" label="Restart length (study days)"><InputNumber min={1} max={7} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="spreadDays" label="Overflow spread window (days)"><InputNumber min={1} max={30} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={24} md={8}><Form.Item name="minutesOptions" label="Minutes per day options" normalize={toNumbers} rules={[{ required: true }]}><Select mode="tags" tokenSeparators={[',', ' ']} placeholder="10, 20, 30" /></Form.Item></Col>
+            </Row>
+          </SettingsForm>
+        ),
+      },
+      {
+        key: 'missions', label: 'Daily mission', children: (
+          <SettingsForm settingKey="missions" title="Daily mission" extra={<Typography.Text type="secondary">Rule-based: tasks are ranked by weight and added while they fit the student's time after breaks.</Typography.Text>}>
+            <Row gutter={16}>
+              <Col xs={24} md={8}><Form.Item name="durations" label="Time options shown to students (minutes)" normalize={toNumbers} rules={[{ required: true }]}><Select mode="tags" tokenSeparators={[',', ' ']} placeholder="5, 15, 30, 60" /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="minMinutes" label="Min minutes"><InputNumber min={5} max={60} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="maxMinutes" label="Max minutes"><InputNumber min={15} max={600} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="maxTasks" label="Tasks per day (1-5)"><InputNumber min={1} max={5} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="minutesPerQuestion" label="Minutes per question"><InputNumber min={0.25} max={10} step={0.25} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="breakEvery" label="A break every (minutes, 0 = none)"><InputNumber min={0} max={120} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="breakMinutes" label="Break length (minutes)"><InputNumber min={0} max={30} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="examSoonDays" label="Mocks first within (days of exam)"><InputNumber min={0} max={365} style={{ width: '100%' }} /></Form.Item></Col>
+            </Row>
+            <Typography.Text strong>Task weights (higher is picked first)</Typography.Text>
+            <Row gutter={16} style={{ marginTop: 8 }}>
+              {[['starter', 'Starter test (new students)'], ['revision', 'Due revision'], ['recovery', 'Recovery task'], ['concept', 'Weak concept practice'], ['test', 'Practice test']].map(([k, label]) => (
+                <Col xs={12} md={4} key={k}><Form.Item name={['weights', k]} label={label}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+              ))}
+            </Row>
+          </SettingsForm>
+        ),
+      },
+      {
+        key: 'recovery', label: 'Marks leakage & recovery', children: (
+          <SettingsForm settingKey="recovery" title="Marks leakage and recovery programmes" extra={<Typography.Text type="secondary">Lost marks per question = maximum − awarded, counted once. A student's own reason always wins.</Typography.Text>}>
+            <Row gutter={16}>
+              <Col xs={24} md={8}><Form.Item name="allowedDays" label="Programme lengths students can pick (days)" normalize={toNumbers} rules={[{ required: true }]}><Select mode="tags" tokenSeparators={[',', ' ']} placeholder="3, 5, 7" /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="defaultDays" label="Default length" help="Used by older app versions"><InputNumber min={3} max={14} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="minComparableItems" label="Unseen questions to verify a topic" help="Below this: not enough evidence"><InputNumber min={1} max={50} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="timeOutShare" label="Blank = time pressure after using" help="Share of the paper time, e.g. 0.95"><InputNumber min={0.5} max={1} step={0.01} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={24} md={10}>
+                <Form.Item name="fallbackReason" label="Reason for an unexplained wrong answer" help="Unknown is recommended: no diagnosis without evidence. Concept keeps the old behaviour.">
+                  <Select options={[{ value: 'unknown', label: 'Unknown (recommended)' }, { value: 'concept', label: 'Concept gap (pre-2.0)' }]} />
+                </Form.Item>
+              </Col>
+            </Row>
+            <Typography.Text strong>Effort per reason (next steps are ranked by marks ÷ effort)</Typography.Text>
+            <Row gutter={16} style={{ marginTop: 8 }}>
+              {['concept', 'calculation', 'misread', 'time_pressure', 'guess', 'question_selection', 'unknown'].map((k) => (
+                <Col xs={12} md={6} key={k}><Form.Item name={['effort', k]} label={k.replace('_', ' ')}><InputNumber min={0.5} max={10} step={0.5} style={{ width: '100%' }} /></Form.Item></Col>
+              ))}
+            </Row>
+          </SettingsForm>
+        ),
+      },
+      {
+        key: 'drills', label: 'Strategy drills', children: (
+          <SettingsForm settingKey="drills" title="Strategy drills" extra={<Typography.Text type="secondary">Timed, unranked, no pausing. The analysis labels every "could have" figure as an estimate.</Typography.Text>}>
+            <Row gutter={16}>
+              <Col xs={12} md={4}><Form.Item name="questions" label="Questions"><InputNumber min={5} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="minutes" label="Minutes"><InputNumber min={3} max={120} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="positive" label="Marks per right answer"><InputNumber min={0.25} max={10} step={0.25} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="negative" label="Marks off per wrong answer"><InputNumber min={0} max={10} step={0.25} style={{ width: '100%' }} /></Form.Item></Col>
+            </Row>
+            <Typography.Text strong>Difficulty mix (%, adds up to 100)</Typography.Text>
+            <Row gutter={16} style={{ marginTop: 8 }}>
+              {['easy', 'medium', 'hard'].map((k) => <Col xs={8} md={4} key={k}><Form.Item name={['mix', k]} label={k}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>)}
+            </Row>
+          </SettingsForm>
+        ),
+      },
+      {
+        key: 'related', label: 'Related exams', children: (
+          <SettingsForm settingKey="multiExam" title="Related exams" extra={<Typography.Text type="secondary">Built from the syllabus weights: only targets that share mapped concepts appear. Eligibility is never inferred; students are told to check official criteria.</Typography.Text>}>
+            <Row gutter={16}>
+              <Col xs={12} md={6}><Form.Item name="hoursPerConcept" label="Study hours per concept (estimate)"><InputNumber min={0.5} max={100} step={0.5} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="maxResults" label="Exams shown at most"><InputNumber min={1} max={50} style={{ width: '100%' }} /></Form.Item></Col>
+            </Row>
+          </SettingsForm>
+        ),
+      },
+      {
+        key: 'strategy', label: 'Strategy simulator', children: (
+          <SettingsForm settingKey="strategy" title="Exam strategy simulator" extra={<Typography.Text type="secondary">Section marks come from each test's own sections. Results are hypothetical and never affect ranks or coins.</Typography.Text>}>
+            <Row gutter={16}>
+              <Col xs={12} md={6}><Form.Item name="accuracyBand" label="Score range: accuracy ± (points)" help="Low/high estimate around the planned accuracy"><InputNumber min={0} max={50} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="maxSaved" label="Saved plans per student"><InputNumber min={1} max={500} style={{ width: '100%' }} /></Form.Item></Col>
+            </Row>
+          </SettingsForm>
+        ),
+      },
+      {
         key: 'readiness', label: 'Readiness index', children: (
           <SettingsForm settingKey="readiness" title="Readiness index weights" extra={<Typography.Text type="secondary">Must add up to 100. Shown to students as the methodology.</Typography.Text>}>
             <Row gutter={16}>
+              <Col xs={24} md={8}>
+                <Form.Item name="methodology" label="Methodology" help="v2: five components; missing data is left out (never filled) and the index is withheld when evidence is thin. Readings are kept per methodology.">
+                  <Select options={[{ value: 'v1', label: 'v1 (seven components)' }, { value: 'v2', label: 'v2 (recommended)' }]} />
+                </Form.Item>
+              </Col>
+              <Col xs={12} md={4}><Form.Item name="minTests" label="v2: tests needed"><InputNumber min={1} max={20} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="minWeightPct" label="v2: weight with data (%)"><InputNumber min={20} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+            </Row>
+            <Typography.Text strong>v2 weights (must add up to 100)</Typography.Text>
+            <Row gutter={16} style={{ marginTop: 8 }}>
+              {[['recentScores', 'Recent scores'], ['accuracy', 'Accuracy'], ['timeManagement', 'Time management'], ['coverage', 'Syllabus coverage'], ['retention', 'Retention']].map(([k, label]) => (
+                <Col xs={12} md={4} key={k}><Form.Item name={['v2Weights', k]} label={label}><InputNumber min={0} max={100} addonAfter="%" style={{ width: '100%' }} /></Form.Item></Col>
+              ))}
+            </Row>
+            <Typography.Text strong>v1 weights</Typography.Text>
+            <Row gutter={16} style={{ marginTop: 8 }}>
               {WEIGHTS.map(([k, label]) => (
                 <Col xs={12} md={6} key={k}><Form.Item name={['weights', k]} label={label} rules={[{ required: true }]}><InputNumber min={0} max={100} addonAfter="%" style={{ width: '100%' }} /></Form.Item></Col>
               ))}
@@ -35,6 +327,8 @@ export function LearningSettingsPage() {
             <Row gutter={16}>
               <Col xs={12} md={6}><Form.Item name="sessionSize" label="Questions per revision session"><InputNumber min={5} max={50} style={{ width: '100%' }} /></Form.Item></Col>
               <Col xs={12} md={6}><Form.Item name="dailyReminder" label="08:00 IST reminder push" valuePropName="checked"><Switch /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="maxSnoozeDays" label="Students can snooze up to (days)"><InputNumber min={1} max={30} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="clampToExamDate" label="Bring reviews before the exam date" valuePropName="checked" help="A review due after the student's exam is moved to the day before"><Switch /></Form.Item></Col>
             </Row>
           </SettingsForm>
         ),

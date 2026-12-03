@@ -7,9 +7,11 @@ import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { CatalogPage, SubjectsPage } from './pages/CatalogPages';
 import { QuestionsPage } from './pages/QuestionsPage';
+import { QuestionReportsPage } from './pages/QuestionReportsPage';
+import { OpportunitiesPage } from './pages/OpportunitiesPage';
 import { ExamsPage, ExamBuilderPage, DailyPracticePage } from './pages/ExamPages';
 import { PackagesPage, PlansPage, FeaturesPage, OrdersPage, AdsPage } from './pages/MonetisationPages';
-import { WalletPage, CoinsPage, GiftCardsPage, LeaderboardsPage, ReferralsPage } from './pages/RewardPages';
+import { WalletPage, CoinsPage, GiftCardsPage, LeaderboardsPage, ReferralsPage, RewardStorePage } from './pages/RewardPages';
 import { StudentsPage } from './pages/StudentsPage';
 import { NotificationsPage, SupportPage, CmsPage, FlashcardsPage } from './pages/EngagementPages';
 import { ReportsPage } from './pages/ReportsPage';
@@ -34,11 +36,13 @@ export function AppRoutes() {
         <Route path="catalog" element={g('catalog.manage', <CatalogPage />)} />
         <Route path="subjects" element={g('catalog.manage', <SubjectsPage />)} />
         <Route path="questions" element={g('questions.manage', <QuestionsPage />)} />
+        <Route path="question-reports" element={g('questions.manage', <QuestionReportsPage />)} />
         <Route path="exams" element={g('exams.manage', <ExamsPage />)} />
         <Route path="exams/:id" element={g('exams.manage', <ExamBuilderPage />)} />
         <Route path="flashcards" element={g('flashcards.manage', <FlashcardsPage />)} />
         <Route path="daily-practice" element={g('exams.manage', <DailyPracticePage />)} />
         <Route path="learning" element={g('exams.manage', <LearningSettingsPage />)} />
+        <Route path="opportunities" element={g('exams.manage', <OpportunitiesPage />)} />
         <Route path="battles" element={g('leaderboards.manage', <BattlesPage />)} />
         <Route path="community" element={g('community.manage', <CommunityPage />)} />
         <Route path="packages" element={g('packages.manage', <PackagesPage />)} />
@@ -48,6 +52,7 @@ export function AppRoutes() {
         <Route path="ads" element={g('ads.manage', <AdsPage />)} />
         <Route path="wallet" element={g('wallet.manage', <WalletPage />)} />
         <Route path="coins" element={g('coins.manage', <CoinsPage />)} />
+        <Route path="reward-store" element={g('coins.manage', <RewardStorePage />)} />
         <Route path="gift-cards" element={g('giftcards.manage', <GiftCardsPage />)} />
         <Route path="leaderboards" element={g('leaderboards.manage', <LeaderboardsPage />)} />
         <Route path="referrals" element={g('referrals.manage', <ReferralsPage />)} />

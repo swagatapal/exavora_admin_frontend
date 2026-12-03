@@ -208,6 +208,16 @@ export function LeaderboardsPage() {
     <Tabs items={[
       { key: 'board', label: 'Leaderboards', children: <BoardViewer /> },
       {
+        key: 'improvement', label: 'Most improved', children: (
+          <SettingsForm settingKey="fairBoards" title="Personal bests & most improved" extra={<Typography.Text type="secondary">Gain counts only new papers with the same pattern as the student's first one; retakes never count. No rewards are attached.</Typography.Text>}>
+            <Row gutter={16}>
+              <Col xs={12} md={6}><Form.Item name="minFollowups" label="New comparable papers needed"><InputNumber min={1} max={20} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="size" label="Students shown"><InputNumber min={10} max={200} style={{ width: '100%' }} /></Form.Item></Col>
+            </Row>
+          </SettingsForm>
+        ),
+      },
+      {
         key: 'competitions', label: 'Weekly competitions', children: (
           <ResourcePage cfg={{
             title: 'Competitions', listUrl: '/admin/competitions', createUrl: '/admin/competitions', deleteUrl: (r: any) => `/admin/competitions/${r._id}`, deleteLabel: 'Deactivate', drawerWidth: 640,
@@ -293,6 +303,57 @@ export function ReferralsPage() {
             <Form.Item name="refereeCoins" label="Coins for the new student"><InputNumber min={0} /></Form.Item>
             <Form.Item name="qualifyOn" label="Reward when the friend…"><Select options={[{ value: 'registration', label: 'registers' }, { value: 'first_exam', label: 'completes the first exam' }, { value: 'first_purchase', label: 'makes the first purchase' }]} /></Form.Item>
           </SettingsForm>
+        ),
+      },
+    ]} />
+  );
+}
+
+/** Reward store (F05): what students can redeem coins for. Price or benefit edits bump the version so nobody pays a price they did not see. */
+export function RewardStorePage() {
+  return (
+    <Tabs items={[
+      {
+        key: 'items', label: 'Rewards', children: (
+          <ResourcePage cfg={{
+            title: 'Reward store',
+            description: 'Coins can only be spent here, never cashed out or transferred. A reward is refused if the student already has a different active plan, so paid plans are never replaced.',
+            listUrl: '/admin/reward-items', createUrl: '/admin/reward-items', updateUrl: (r: any) => `/admin/reward-items/${r._id}`,
+            columns: [
+              { title: 'Reward', render: (_, r: any) => <Space direction="vertical" size={0}><Typography.Text strong>{r.title}</Typography.Text><Typography.Text type="secondary">{r.days} days of {r.planId?.name ?? '—'} · v{r.version}</Typography.Text></Space> },
+              { title: 'Price', width: 110, render: (_, r: any) => `${r.priceCoins.toLocaleString('en-IN')} coins` },
+              { title: 'Redeemed', width: 120, render: (_, r: any) => (r.stock == null ? `${r.redeemed} (no limit)` : `${r.redeemed} / ${r.stock}`) },
+              { title: 'Per student', width: 100, dataIndex: 'perStudentLimit' },
+              { title: 'Window', width: 220, render: (_, r: any) => `${r.startsAt ? fmtDate(r.startsAt) : 'now'} → ${r.endsAt ? fmtDate(r.endsAt) : 'open'}` },
+              { title: 'Active', width: 80, render: (_, r: any) => yesNo(r.active) },
+            ],
+            toForm: (r: any) => ({ ...r, planId: r.planId?._id ?? r.planId }),
+            fields: [
+              { name: 'title', label: 'Title', required: true },
+              { name: 'description', label: 'Description', type: 'textarea' },
+              { name: 'planId', label: 'Plan granted', type: 'remote', required: true, remote: { url: '/admin/plans' } },
+              { name: 'days', label: 'Days of that plan', type: 'number', required: true, min: 1, span: 'half' },
+              { name: 'priceCoins', label: 'Price (coins)', type: 'number', required: true, min: 1, span: 'half' },
+              { name: 'stock', label: 'Stock (empty = unlimited)', type: 'number', min: 0, span: 'half' },
+              { name: 'perStudentLimit', label: 'Times per student', type: 'number', min: 1, span: 'half' },
+              { name: 'startsAt', label: 'Starts', type: 'date', span: 'half' }, { name: 'endsAt', label: 'Ends', type: 'date', span: 'half' },
+              { name: 'order', label: 'Order', type: 'number', span: 'half' }, { name: 'active', label: 'Active', type: 'switch', span: 'half' },
+            ],
+          }} />
+        ),
+      },
+      {
+        key: 'redemptions', label: 'Redemptions', children: (
+          <ResourcePage cfg={{
+            title: 'Redemptions', listUrl: '/admin/reward-redemptions', fields: [],
+            columns: [
+              { title: 'When', width: 170, render: (_, r: any) => fmtDate(r.createdAt) },
+              { title: 'Student', render: (_, r: any) => <Space direction="vertical" size={0}><span>{r.userId?.name}</span><Typography.Text type="secondary">{r.userId?.email}</Typography.Text></Space> },
+              { title: 'Reward', render: (_, r: any) => `${r.title} × ${r.quantity} (v${r.itemVersion})` },
+              { title: 'Coins', width: 100, dataIndex: 'coins' },
+              { title: 'Granted until', width: 170, render: (_, r: any) => fmtDate(r.grant?.endAt) },
+            ],
+          }} />
         ),
       },
     ]} />

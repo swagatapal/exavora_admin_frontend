@@ -168,7 +168,7 @@ export function CatalogPage() {
   );
 }
 
-type Topic = { _id: string; name: string; active: boolean; order: number; questionCount: number };
+type Topic = { _id: string; name: string; active: boolean; order: number; questionCount: number; prerequisiteIds?: string[] };
 type Subject = { _id: string; name: string; active: boolean; order?: number; iconUrl?: string; nodeIds?: string[]; topics: Topic[]; questionCount: number };
 
 const SUBJECT_FIELDS: Field[] = [
@@ -179,13 +179,13 @@ const SUBJECT_FIELDS: Field[] = [
   { name: 'active', label: 'Active', type: 'switch' },
 ];
 
-/** Topics of one subject: inline rename, on/off, question counts that open the question bank, quick add. */
-function TopicsPanel({ subject, canEdit }: { subject: Subject; canEdit: boolean }) {
+/** Topics of one subject: inline rename, on/off, prerequisites, question counts that open the question bank, quick add. */
+function TopicsPanel({ subject, canEdit, allTopics }: { subject: Subject; canEdit: boolean; allTopics: { label: string; value: string }[] }) {
   const nav = useNavigate();
   const [query, setQuery] = useState('');
   const [name, setName] = useState('');
   const add = useAction(() => post('/admin/topics', { subjectId: subject._id, name: name.trim(), order: subject.topics.length }), { success: 'Topic added', invalidate: ['/admin/subjects'] });
-  const update = useAction(({ id, ...body }: { id: string; name?: string; active?: boolean }) => patch(`/admin/topics/${id}`, body), { success: 'Saved', invalidate: ['/admin/subjects'] });
+  const update = useAction(({ id, ...body }: { id: string; name?: string; active?: boolean; prerequisiteIds?: string[] }) => patch(`/admin/topics/${id}`, body), { success: 'Saved', invalidate: ['/admin/subjects'] });
   const shown = subject.topics.filter((t) => t.name.toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <Space direction="vertical" style={{ width: '100%' }} size="middle">
@@ -217,6 +217,14 @@ function TopicsPanel({ subject, canEdit }: { subject: Subject; canEdit: boolean 
               </Tooltip>
             ),
           },
+          {
+            title: <Tooltip title="Concepts a student should learn first. Used by mastery, missions and adaptive practice. Cycles are rejected.">Learn first</Tooltip>, width: 280,
+            render: (_, t) => (
+              <Select mode="multiple" size="small" allowClear placeholder="None" style={{ width: '100%' }} disabled={!canEdit} optionFilterProp="label" maxTagCount="responsive"
+                value={t.prerequisiteIds ?? []} options={allTopics.filter((o) => o.value !== t._id)} aria-label={`Prerequisites of ${t.name}`}
+                onChange={(prerequisiteIds: string[]) => update.mutate({ id: t._id, prerequisiteIds })} />
+            ),
+          },
           { title: 'Active', width: 90, render: (_, t) => <Switch size="small" checked={t.active} disabled={!canEdit} onChange={(active) => update.mutate({ id: t._id, active })} aria-label={`Active: ${t.name}`} /> },
         ]} />
     </Space>
@@ -235,6 +243,7 @@ export function SubjectsPage() {
   const selected = subjects.find((s) => s._id === selectedId) ?? subjects[0];
   const shown = subjects.filter((s) => s.name.toLowerCase().includes(query.trim().toLowerCase()));
   const totals = { subjects: subjects.length, topics: subjects.reduce((n, s) => n + s.topics.length, 0), questions: subjects.reduce((n, s) => n + s.questionCount, 0) };
+  const allTopics = useMemo(() => subjects.flatMap((s) => s.topics.map((t) => ({ label: `${s.name} › ${t.name}`, value: t._id }))), [subjects]);
 
   const save = useAction((v: any) => (editing ? patch(`/admin/subjects/${editing._id}`, v) : post('/admin/subjects', v)), { success: 'Saved', invalidate: ['/admin/subjects'] });
   const toggle = useAction((s: Subject) => patch(`/admin/subjects/${s._id}`, { active: !s.active }), { invalidate: ['/admin/subjects'] });
@@ -284,7 +293,7 @@ export function SubjectsPage() {
                     <Button icon={<EditOutlined />} onClick={() => openForm(selected)}>Edit subject</Button>
                   </Space>
                 )}>
-                <TopicsPanel key={selected._id} subject={selected} canEdit={canEdit} />
+                <TopicsPanel key={selected._id} subject={selected} canEdit={canEdit} allTopics={allTopics} />
               </Card>
             )}
           </Col>
