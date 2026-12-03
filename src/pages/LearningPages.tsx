@@ -344,6 +344,30 @@ export function BattlesPage() {
   return (
     <Tabs items={[
       {
+        key: 'friends', label: 'Friend challenges', children: (<Space direction="vertical" size="large" style={{ width: '100%' }}>
+          <SettingsForm settingKey="friendChallenges" title="Friend challenge rules" extra={<Typography.Text type="secondary">Private, unranked, no coins or stakes. Solutions open when a challenge ends.</Typography.Text>}>
+            <Row gutter={16}>
+              <Col xs={12} md={4}><Form.Item name="questions" label="Questions"><InputNumber min={5} max={50} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="minutes" label="Minutes"><InputNumber min={3} max={120} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="defaultExpiryHours" label="Default length (hours)"><InputNumber min={1} max={720} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="maxExpiryHours" label="Longest (hours)"><InputNumber min={1} max={720} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="maxParticipants" label="Players at most"><InputNumber min={2} max={50} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="maxActivePerUser" label="Open per student"><InputNumber min={1} max={20} style={{ width: '100%' }} /></Form.Item></Col>
+            </Row>
+          </SettingsForm>
+          <ResourcePage cfg={{
+            title: 'Reported challenges', listUrl: '/admin/challenges', params: { reported: true }, fields: [],
+            columns: [
+              { title: 'Created', width: 150, render: (_, c: any) => fmtDate(c.createdAt) },
+              { title: 'Challenge', render: (_, c: any) => <Space direction="vertical" size={0}><Typography.Text>{c.title}</Typography.Text><Typography.Text type="secondary" style={{ fontSize: 12 }}>by {c.creatorId?.name ?? '—'} · {c.participants} players</Typography.Text></Space> },
+              { title: 'Reports', render: (_, c: any) => <Space direction="vertical" size={0}>{(c.reports ?? []).map((r: any, i: number) => <Typography.Text key={i} style={{ fontSize: 12 }}>{r.userId?.name ?? 'Student'}: {r.reason}</Typography.Text>)}</Space> },
+              { title: 'Status', width: 100, render: (_, c: any) => <StatusTag s={c.status} /> },
+            ],
+            rowActions: (c: any) => c.status === 'active' ? <Popconfirm title="Close this challenge? Nobody can join; results stay." onConfirm={() => post(`/admin/challenges/${c._id}/close`, {}).then(() => window.location.reload())}><Button size="small" danger>Close</Button></Popconfirm> : null,
+          }} />
+        </Space>),
+      },
+      {
         key: 'list', label: 'Battles', children: (<>
           <Row gutter={16} style={{ marginBottom: 16 }}>
             <Col xs={12} md={6}><Statistic title="Finished (7 days)" value={stat('finished')} /></Col>
