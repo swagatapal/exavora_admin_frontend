@@ -129,7 +129,7 @@ export function PlansPage() {
   );
 }
 
-type Flag = { _id: string; key: string; name: string; enabled: boolean; planGated: boolean; rolloutPercent?: number; dependsOn?: string[]; languages?: string[]; startsAt?: string; endsAt?: string; paidPlans?: { code: string; name: string }[]; activeSubscribers?: number };
+type Flag = { _id: string; key: string; name: string; enabled: boolean; planGated: boolean; rolloutPercent?: number; dependsOn?: string[]; languages?: string[]; minAppVersion?: string; startsAt?: string; endsAt?: string; paidPlans?: { code: string; name: string }[]; activeSubscribers?: number };
 
 const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
@@ -185,12 +185,13 @@ export function FeaturesPage() {
         { name: 'enabled', label: 'Switched on', type: 'switch', hideOnEdit: true, help: 'Off means nobody can use this feature, whatever their plan.' },
         { name: 'planGated', label: 'Only for plans that include it', type: 'switch', help: 'On: students get it only if their plan lists it (Subscriptions › Plans). Off: every student gets it.' },
         { name: 'rolloutPercent', label: 'Rollout (%)', type: 'number', min: 0, help: 'Gradual release: 0-100 % of students (a fixed group per student). Applied before the plan check. Leave empty for 100 %.' },
+        { name: 'minAppVersion', label: 'Minimum app version', placeholder: '2.1.0', help: 'Older apps, and apps that do not report a version, do not get this feature. Leave empty for all.' },
         { name: 'languages', label: 'Only for app language', type: 'multiselect', options: [{ value: 'en', label: 'English' }, { value: 'hi', label: 'Hindi' }], help: 'Leave empty for every language.' },
         { name: 'startsAt', label: 'Available from', type: 'date', span: 'half' }, { name: 'endsAt', label: 'Available until', type: 'date', span: 'half' },
         { name: 'dependsOn', label: 'Needs these features on', type: 'multiselect', options: (flags ?? []).map((f) => ({ value: f.key, label: f.name })), help: 'This feature is off for a student while any of these is off. Cycles are rejected.' },
       ],
       toPayload: ({ key, enabled, ...v }: any, editing) => {
-        const w = { ...v, languages: v.languages ?? [], startsAt: v.startsAt ?? null, endsAt: v.endsAt ?? null };
+        const w = { ...v, languages: v.languages ?? [], minAppVersion: v.minAppVersion || null, startsAt: v.startsAt ?? null, endsAt: v.endsAt ?? null };
         return editing ? w : { key, enabled, ...w };
       },
     }} />

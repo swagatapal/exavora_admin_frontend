@@ -378,6 +378,12 @@ export function BattlesPage() {
         </Space>),
       },
       {
+        key: 'passport', label: 'Exam passport', children: <PassportAdmin />,
+      },
+      {
+        key: 'offline', label: 'Offline study', children: <OfflineAdmin />,
+      },
+      {
         key: 'cards', label: 'Achievement cards', children: (
           <SettingsForm settingKey="achievementCards" title="Achievement card rules" extra={<Typography.Text type="secondary">Cards appear only with enough finished tests. Students share by choice, anonymous by default. The app link is optional and carries only this campaign code.</Typography.Text>}>
             <Row gutter={16}>
@@ -586,6 +592,98 @@ function SeasonsAdmin() {
         { name: 'endsAt', label: 'Ends', type: 'date', required: true, span: 'half' },
       ],
     }} />
+  );
+}
+
+/** Offline study (F16): which flashcard decks may be downloaded, and the device and expiry rules. Switching a deck off revokes it on every device at the next online check. */
+function OfflineAdmin() {
+  const [revoking, setRevoking] = useState<any>(null);
+  const [reason, setReason] = useState('');
+  const inv = { invalidate: ['/admin/offline/bundles'] };
+  const turnOn = useAction((id: string) => patch(`/admin/offline/bundles/${id}`, { active: true }), { success: 'Offered offline again', ...inv });
+  const turnOff = useAction(({ id, reason }: { id: string; reason: string }) => patch(`/admin/offline/bundles/${id}`, { active: false, reason }), { success: 'Revoked; devices remove it when next online', ...inv });
+  return (
+    <Space direction="vertical" size="large" style={{ width: '100%' }}>
+      <ResourcePage cfg={{
+        title: 'Decks offered offline',
+        description: 'Only flashcard decks. Ranked tests and answer-key practice are never offered offline. Students need the Flashcards feature and the Offline study flag.',
+        listUrl: '/admin/offline/bundles', createLabel: 'Offer a deck',
+        columns: [
+          { title: 'Deck', render: (_, r: any) => r.deckId?.title ?? '—' },
+          { title: 'Status', render: (_, r: any) => <Tag color={r.active ? 'green' : 'red'}>{r.active ? 'offered' : 'revoked'}</Tag> },
+          { title: 'Reason', dataIndex: 'revokedReason' },
+        ],
+        rowActions: (r: any) => (r.active ? <Button size="small" danger onClick={() => { setReason(''); setRevoking(r); }}>Revoke</Button> : <Button size="small" onClick={() => turnOn.mutate(r._id)}>Offer again</Button>),
+        fields: [{ name: 'deckId', label: 'Flashcard deck', type: 'remote', required: true, remote: { url: '/admin/flashcards', labelKey: 'title' } }],
+        toPayload: (v: any) => ({ deckId: v.deckId }),
+      }} />
+      <Modal open={!!revoking} title="Revoke this deck offline?" okText="Revoke" okButtonProps={{ danger: true, disabled: reason.trim().length < 5 }}
+        onOk={() => { turnOff.mutate({ id: revoking._id, reason }); setRevoking(null); }} onCancel={() => setRevoking(null)}>
+        <Typography.Paragraph type="secondary">Devices delete it the next time they are online. Progress already synced is kept.</Typography.Paragraph>
+        <Input.TextArea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, e.g. deck content corrected" />
+      </Modal>
+      <SettingsForm settingKey="offline" title="Offline rules">
+        <Row gutter={16}>
+          <Col xs={12} md={6}><Form.Item name="tokenTtlHours" label="Offline allowance (hours)"><InputNumber min={1} max={720} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="graceHours" label="Grace after it ends (hours)"><InputNumber min={0} max={168} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={12} md={4}><Form.Item name="maxDevices" label="Devices per student"><InputNumber min={1} max={10} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={12} md={4}><Form.Item name="maxBundles" label="Decks per student"><InputNumber min={1} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={12} md={4}><Form.Item name="chunkSize" label="Cards per download step"><InputNumber min={1} max={200} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={12} md={4}><Form.Item name="maxEventsPerSync" label="Events per sync"><InputNumber min={1} max={1000} style={{ width: '100%' }} /></Form.Item></Col>
+        </Row>
+        <Typography.Text type="secondary">Downloaded material cannot be fully protected from copying. Offline study never earns coins and is never ranked.</Typography.Text>
+      </SettingsForm>
+    </Space>
+  );
+}
+
+/** Examination passport (F14): rules that issue credentials from a student's own results, the issued list, and revocation after a correction. */
+function PassportAdmin() {
+  const [revoking, setRevoking] = useState<any>(null);
+  const [reason, setReason] = useState('');
+  const { data: issued } = useGet<any>('/admin/passport/achievements', { limit: 50 });
+  const revoke = useAction(({ id, reason }: { id: string; reason: string }) => post(`/admin/passport/achievements/${id}/revoke`, { reason }), { success: 'Credential revoked', invalidate: ['/admin/passport/achievements'] });
+  return (
+    <Space direction="vertical" size="large" style={{ width: '100%' }}>
+      <ResourcePage cfg={{
+        title: 'Credential rules',
+        description: 'A student receives the credential when their own submitted, published result on this exam reaches the percentage. Only the wording and the active switch change after creation.',
+        listUrl: '/admin/passport/definitions', createLabel: 'New rule',
+        columns: [
+          { title: 'Credential', render: (_, r: any) => <Space direction="vertical" size={0}><Typography.Text strong>{r.title}</Typography.Text><code style={{ fontSize: 12 }}>{r.key}</code></Space> },
+          { title: 'Rule', render: (_, r: any) => `${r.rule?.examId?.title ?? 'exam'} ≥ ${r.rule?.minPercentage}%` },
+          { title: 'Active', dataIndex: 'active', render: (v: boolean) => <Tag color={v ? 'green' : 'default'}>{v ? 'active' : 'off'}</Tag> },
+        ],
+        toForm: (r: any) => ({ ...r, examId: r.rule?.examId?._id, minPercentage: r.rule?.minPercentage }),
+        toPayload: (v: any, editing: any) => (editing ? { title: v.title, description: v.description, active: v.active } : { key: v.key, title: v.title, description: v.description, active: v.active ?? true, rule: { examId: v.examId, minPercentage: v.minPercentage } }),
+        fields: [
+          { name: 'key', label: 'Key', required: true, hideOnEdit: true, help: 'lowercase, e.g. ctet_mock1_60' },
+          { name: 'title', label: 'Title', required: true }, { name: 'description', label: 'Description', type: 'textarea' },
+          { name: 'examId', label: 'Exam', type: 'remote', remote: { url: '/admin/exams', labelKey: 'title' }, hideOnEdit: true, span: 'half' },
+          { name: 'minPercentage', label: 'Minimum %', type: 'number', min: 1, hideOnEdit: true, span: 'half' },
+          { name: 'active', label: 'Issuing', type: 'switch' },
+        ],
+      }} />
+      <Table size="small" rowKey="_id" title={() => <Typography.Text strong>Issued credentials</Typography.Text>} dataSource={issued?.items ?? []} pagination={false} columns={[
+        { title: 'Student', render: (_, r: any) => r.userId?.name ?? '—' }, { title: 'Credential', dataIndex: 'title' },
+        { title: 'Result', render: (_, r: any) => `${r.evidence?.percentage}%` }, { title: 'Issued', render: (_, r: any) => fmtDate(r.createdAt) },
+        { title: 'Status', render: (_, r: any) => <Tag color={r.status === 'valid' ? 'green' : 'red'}>{r.status}</Tag> },
+        { title: '', render: (_, r: any) => r.status === 'valid' && <Button size="small" danger onClick={() => { setReason(''); setRevoking(r); }}>Revoke</Button> },
+      ]} />
+      <Modal open={!!revoking} title="Revoke this credential?" okText="Revoke" okButtonProps={{ danger: true, disabled: reason.trim().length < 5 }}
+        onOk={() => { revoke.mutate({ id: revoking._id, reason }); setRevoking(null); }} onCancel={() => setRevoking(null)}>
+        <Typography.Paragraph type="secondary">Shared links keep working but show it as revoked, without the result. The student can claim again and is reissued only if they still qualify.</Typography.Paragraph>
+        <Input.TextArea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, e.g. paper key corrected" />
+      </Modal>
+      <SettingsForm settingKey="passport" title="Sharing rules">
+        <Row gutter={16}>
+          <Col xs={12} md={6}><Form.Item name="defaultShareDays" label="Default link life (days)"><InputNumber min={1} max={365} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="maxShareDays" label="Longest link life (days)"><InputNumber min={1} max={365} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={24} md={12}><Form.Item name="verifyBaseUrl" label="Public verification page (https, optional)" extra="The web page that shows a shared passport. Leave empty until one exists; the app then shares the code only."><Input /></Form.Item></Col>
+        </Row>
+        <Typography.Text type="secondary">Public links show only the chosen credentials, never email, phone, birth date or rank; the first name only if the student chose it.</Typography.Text>
+      </SettingsForm>
+    </Space>
   );
 }
 

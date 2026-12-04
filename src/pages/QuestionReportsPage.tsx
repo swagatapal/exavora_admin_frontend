@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Col, Form, InputNumber, Popover, Row, Segmented, Space, Switch, Tag, Typography } from 'antd';
+import { Button, Card, Col, Form, InputNumber, Popover, Row, Segmented, Space, Statistic, Switch, Tag, Typography } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { ResourcePage } from '../components/ResourcePage';
 import { fmtDate } from '../components/common';
@@ -22,8 +22,21 @@ function Impact({ id }: { id: string }) {
 export function QuestionReportsPage() {
   const [status, setStatus] = useState<string>('open');
   const nav = useNavigate();
+  const { data: sum } = useGet<any>('/admin/question-reports/summary');
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
+    {sum && (
+      <Card title="Last 30 days">
+        <Space size="large" wrap>
+          <Statistic title="Reports" value={sum.total} />
+          <Statistic title="Closed" value={sum.closed} />
+          <Statistic title="Median time to close" value={sum.medianHoursToClose ?? '—'} suffix={sum.medianHoursToClose == null ? '' : 'h'} />
+          <Statistic title={`Closed within ${sum.withinHours}h`} value={sum.closedWithinTargetRate ?? '—'} suffix={sum.closedWithinTargetRate == null ? '' : '%'} />
+          <Statistic title="Oldest still open" value={sum.oldestOpenHours ?? '—'} suffix={sum.oldestOpenHours == null ? '' : 'h'} />
+          <Space size={[4, 4]} wrap>{Object.entries(sum.byCategory ?? {}).map(([k, n]) => <Tag key={k}>{k.replace('_', ' ')}: {String(n)}</Tag>)}</Space>
+        </Space>
+      </Card>
+    )}
     <ResourcePage cfg={{
       title: 'Question reports',
       description: 'Problems students reported in questions they answered. Reply is shown to the student; the note stays internal.',
