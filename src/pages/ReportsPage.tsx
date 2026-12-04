@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Alert, Button, Card, Col, DatePicker, Empty, Progress, Row, Segmented, Statistic, Table, Tabs, Tag, Typography, Space } from 'antd';
+import { Alert, Button, Card, Col, DatePicker, Empty, Form, InputNumber, Progress, Row, Segmented, Select, Statistic, Switch, Table, Tabs, Tag, Typography, Space } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { useGet } from '../api/hooks';
 import { RemoteSelect } from '../components/FormFields';
 import { SeriesChart } from '../components/Charts';
 import { inr } from '../components/common';
+import { SettingsForm } from '../components/SettingsForm';
 
 const STEP_LABELS: Record<string, string> = { registration: 'Registered', first_exam: 'First exam', second_exam: 'Second exam', package_viewed: 'Viewed a package', purchase: 'Purchased', subscription: 'Subscribed' };
 
@@ -144,6 +145,38 @@ function AppUsageReport() {
   );
 }
 
+/**
+ * Product events (F26): in-app interactions from students who opted in. A sample, not a census; money, plans and learning results come
+ * from the Business tab (trusted server records). Student counts below the minimum group size are hidden.
+ */
+function ProductEvents() {
+  const [days, setDays] = useState(30);
+  const { data, isLoading } = useGet<any>('/admin/reports/client-events', { days });
+  return (
+    <Space direction="vertical" size="large" style={{ width: '100%' }}>
+      <Alert type="info" showIcon message="Opt-in sample" description="Only students who switched on product analytics in Privacy are counted, so these numbers describe them, not everyone. Nothing is collected while collection is off." />
+      <Card title="Events by name" loading={isLoading} extra={<Segmented value={days} onChange={(v) => setDays(Number(v))} options={[{ value: 7, label: '7 days' }, { value: 30, label: '30 days' }, { value: 90, label: '90 days' }]} />}>
+        <Typography.Paragraph type="secondary">Collection is {data?.enabled ? 'on' : 'off'}. Consenting students: {data?.consentingStudents ?? 'too few to show'}.</Typography.Paragraph>
+        <Table size="small" rowKey="name" pagination={false} dataSource={data?.events ?? []} columns={[
+          { title: 'Event', dataIndex: 'name' },
+          { title: 'Times', dataIndex: 'events', width: 100 },
+          { title: 'Students', width: 140, render: (_: unknown, r: any) => (r.studentsHidden ? <Tag>hidden (small group)</Tag> : r.students ?? '—') },
+        ]} />
+      </Card>
+      <SettingsForm settingKey="analytics" title="Collection rules">
+        <Row gutter={16}>
+          <Col xs={24} md={6}><Form.Item name="enabled" label="Collect events" valuePropName="checked"><Switch /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="retentionDays" label="Keep for (days)"><InputNumber min={1} max={730} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="maxPropsKeys" label="Most properties per event"><InputNumber min={0} max={20} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="minCohort" label="Smallest group to show"><InputNumber min={2} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={24}><Form.Item name="allowedEvents" label="Allowed event names (anything else is refused)"><Select mode="tags" tokenSeparators={[',', ' ']} /></Form.Item></Col>
+        </Row>
+        <Typography.Text type="secondary">Property names that look personal (email, phone, name, answer, message…) are always refused. Students can switch collection off at any time.</Typography.Text>
+      </SettingsForm>
+    </Space>
+  );
+}
+
 export function ReportsPage() {
-  return <Tabs destroyOnHidden items={[{ key: 'business', label: 'Business', children: <BusinessReports /> }, { key: 'app', label: 'App usage (Firebase)', children: <AppUsageReport /> }]} />;
+  return <Tabs destroyOnHidden items={[{ key: 'business', label: 'Business', children: <BusinessReports /> }, { key: 'app', label: 'App usage (Firebase)', children: <AppUsageReport /> }, { key: 'events', label: 'Product events', children: <ProductEvents /> }]} />;
 }
