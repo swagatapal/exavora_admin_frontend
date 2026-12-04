@@ -384,6 +384,20 @@ export function BattlesPage() {
         key: 'offline', label: 'Offline study', children: <OfflineAdmin />,
       },
       {
+        key: 'book', label: 'Revision book', children: (
+          <SettingsForm settingKey="revisionBook" title="Revision book rules" extra={<Typography.Text type="secondary">Books are built from the student's own wrong answers on published questions, with the current explanation. No AI text, no PDF. A book is marked outdated when a source question is corrected.</Typography.Text>}>
+            <Row gutter={16}>
+              <Col xs={12} md={4}><Form.Item name="monthlyLimit" label="Books per student per month"><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="maxChaptersFull" label="Chapters, full edition"><InputNumber min={1} max={60} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="maxChaptersExamEve" label="Chapters, exam-eve"><InputNumber min={1} max={30} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="maxItemsPerChapter" label="Questions per chapter"><InputNumber min={1} max={30} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="examEveExplanationChars" label="Exam-eve explanation length"><InputNumber min={60} max={2000} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="expiryDays" label="Book lasts (days)"><InputNumber min={1} max={730} style={{ width: '100%' }} /></Form.Item></Col>
+            </Row>
+          </SettingsForm>
+        ),
+      },
+      {
         key: 'cards', label: 'Achievement cards', children: (
           <SettingsForm settingKey="achievementCards" title="Achievement card rules" extra={<Typography.Text type="secondary">Cards appear only with enough finished tests. Students share by choice, anonymous by default. The app link is optional and carries only this campaign code.</Typography.Text>}>
             <Row gutter={16}>

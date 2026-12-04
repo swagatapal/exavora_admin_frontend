@@ -43,6 +43,7 @@ export const NAV = [
   { key: '/students', label: 'Students', icon: <TeamOutlined />, perm: 'students.view' },
   { key: '/notifications', label: 'Notifications', icon: <BellOutlined />, perm: 'notifications.manage' },
   { key: '/support', label: 'Support', icon: <CustomerServiceOutlined />, perm: 'support.manage' },
+  { key: '/organizations', label: 'Coaching organizations', icon: <TeamOutlined />, perm: 'organizations.manage' },
   { key: '/community', label: 'Study circles', icon: <UsergroupAddOutlined />, perm: 'community.manage' },
   { key: '/reports', label: 'Reports', icon: <BarChartOutlined />, perm: 'reports.view' },
   { key: '/cms', label: 'CMS', icon: <FileTextOutlined />, perm: 'cms.manage' },
