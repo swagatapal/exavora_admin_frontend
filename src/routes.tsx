@@ -12,6 +12,8 @@ import { OpportunitiesPage } from './pages/OpportunitiesPage';
 import { OrganizationsPage } from './pages/OrganizationsPage';
 import { ExperimentsPage } from './pages/ExperimentsPage';
 import { ExamsPage, ExamBuilderPage, DailyPracticePage } from './pages/ExamPages';
+import { MentorsPage } from './pages/MentorsPage';
+import { CommercePage } from './pages/CommercePage';
 import { PackagesPage, PlansPage, FeaturesPage, OrdersPage, AdsPage } from './pages/MonetisationPages';
 import { WalletPage, CoinsPage, GiftCardsPage, LeaderboardsPage, ReferralsPage, RewardStorePage } from './pages/RewardPages';
 import { StudentsPage } from './pages/StudentsPage';
@@ -53,6 +55,8 @@ export function AppRoutes() {
         <Route path="plans" element={g('subscriptions.manage', <PlansPage />)} />
         <Route path="features" element={g('features.manage', <FeaturesPage />)} />
         <Route path="orders" element={g('payments.manage', <OrdersPage />)} />
+        <Route path="mentors" element={g('mentors.manage', <MentorsPage />)} />
+        <Route path="commerce" element={g('payments.manage', <CommercePage />)} />
         <Route path="ads" element={g('ads.manage', <AdsPage />)} />
         <Route path="wallet" element={g('wallet.manage', <WalletPage />)} />
         <Route path="coins" element={g('coins.manage', <CoinsPage />)} />
