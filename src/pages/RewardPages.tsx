@@ -6,7 +6,7 @@ import { RemoteSelect } from '../components/FormFields';
 import { SettingsForm } from '../components/SettingsForm';
 import { fmtDate, inr, StatusTag, yesNo } from '../components/common';
 
-const TXN_TYPES = ['exam_reward', 'leaderboard_reward', 'competition_reward', 'streak_reward', 'referral_reward', 'rewarded_ad', 'gift', 'package_purchase', 'exam_purchase', 'subscription_purchase', 'admin_adjustment', 'refund', 'battle_reward'];
+const TXN_TYPES = ['exam_reward', 'leaderboard_reward', 'competition_reward', 'streak_reward', 'referral_reward', 'rewarded_ad', 'gift', 'package_purchase', 'exam_purchase', 'subscription_purchase', 'admin_adjustment', 'refund', 'battle_reward', 'learning_reward'];
 
 export function AdjustModal({ userId, open, onClose }: { userId: string; open: boolean; onClose: () => void }) {
   const [key] = useState(() => crypto.randomUUID());
@@ -310,6 +310,53 @@ export function ReferralsPage() {
 }
 
 /** Reward store (F05): what students can redeem coins for. Price or benefit edits bump the version so nobody pays a price they did not see. */
+/** Learning rewards (F05): off until enabled; one reward per question; reversal only reclaims unspent coins and only if the policy allows it. */
+function LearningRewards() {
+  const [reason, setReason] = useState('');
+  const [target, setTarget] = useState<any>(null);
+  const reverse = useAction((id: string) => post(`/admin/learning-rewards/${id}/reverse`, { reason }), { success: 'Reclaimed', invalidate: ['/admin/learning-rewards'] });
+  const rule = (k: string, label: string) => (
+    <Col xs={24} md={12} key={k}>
+      <Card size="small" title={label}>
+        <Form.Item name={['rules', k, 'enabled']} label="On" valuePropName="checked"><Switch /></Form.Item>
+        <Row gutter={12}>
+          <Col span={12}><Form.Item name={['rules', k, 'coins']} label="Coins each"><InputNumber min={0} max={10000} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={12}><Form.Item name={['rules', k, 'dailyLimit']} label="Per student per day"><InputNumber min={0} max={1000} style={{ width: '100%' }} /></Form.Item></Col>
+        </Row>
+      </Card>
+    </Col>
+  );
+  return (
+    <Space direction="vertical" style={{ width: '100%' }} size="large">
+      <SettingsForm settingKey="learningRewards" title="Learning rewards">
+        <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Nothing is paid until this is on, a rule is on and a monthly budget above 0 is set. Each question pays once, whatever the plan. Logins never earn coins." />
+        <Row gutter={16}>
+          <Col xs={12} md={6}><Form.Item name="enabled" label="Learning rewards on" valuePropName="checked"><Switch /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="monthlyBudgetCoins" label="Monthly budget, all students (coins)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="dailyCapCoins" label="Daily cap per student (coins)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="reversal" label="Taking a reward back"><Select options={[{ value: 'none', label: 'Never' }, { value: 'clawback_available', label: 'Reclaim only unspent coins' }]} /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="startsAt" label="Starts (ISO date, optional)"><Input placeholder="2026-01-01" /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="endsAt" label="Ends (ISO date, optional)"><Input placeholder="2026-12-31" /></Form.Item></Col>
+        </Row>
+        <Row gutter={16} style={{ marginBottom: 16 }}>{rule('verified_revision', 'Verified revision (a due review answered correctly)')}{rule('mastered_concept', 'Newly mastered question (last review passed)')}</Row>
+      </SettingsForm>
+      <ResourcePage cfg={{
+        title: 'Rewards granted', listUrl: '/admin/learning-rewards', fields: [],
+        columns: [
+          { title: 'When', width: 170, render: (_, r: any) => fmtDate(r.createdAt) },
+          { title: 'Student id', dataIndex: 'userId' },
+          { title: 'Rule', dataIndex: 'note', width: 180 },
+          { title: 'Coins', dataIndex: 'amount', width: 90 },
+          { title: '', width: 120, render: (_, r: any) => <Button size="small" onClick={() => { setReason(''); setTarget(r); }}>Reclaim…</Button> },
+        ],
+      }} />
+      <Modal open={!!target} title="Reclaim this reward" okText="Reclaim" okButtonProps={{ disabled: reason.trim().length < 10, loading: reverse.isPending }} onCancel={() => setTarget(null)} onOk={() => { reverse.mutate(target._id); setTarget(null); }}>
+        <Input.TextArea rows={2} maxLength={300} placeholder="Reason (at least 10 characters). Only unspent coins can be reclaimed, and only if the policy allows it." value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Modal>
+    </Space>
+  );
+}
+
 export function RewardStorePage() {
   return (
     <Tabs items={[
@@ -342,6 +389,7 @@ export function RewardStorePage() {
           }} />
         ),
       },
+      { key: 'learning', label: 'Learning rewards', children: <LearningRewards /> },
       {
         key: 'redemptions', label: 'Redemptions', children: (
           <ResourcePage cfg={{
