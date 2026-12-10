@@ -180,6 +180,7 @@ export function LearningSettingsPage() {
                 { title: 'Student asked', render: (_, m: any) => <Typography.Paragraph ellipsis={{ rows: 2 }} style={{ margin: 0 }}>{m.text}</Typography.Paragraph> },
                 { title: 'Tutor replied', render: (_, m: any) => <Typography.Paragraph ellipsis={{ rows: 3, expandable: true }} style={{ margin: 0 }}>{m.reply}</Typography.Paragraph> },
                 { title: 'Report', render: (_, m: any) => m.reportReason },
+                { title: 'Question ID', width: 200, render: (_, m: any) => <Typography.Text copyable code>{m.questionId}</Typography.Text> },
                 { title: 'Mode · prompt', width: 120, render: (_, m: any) => `${m.mode} · ${m.promptVersion}` },
               ],
             }} />
