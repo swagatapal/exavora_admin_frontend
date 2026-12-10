@@ -344,7 +344,7 @@ function LearningRewards() {
         title: 'Rewards granted', listUrl: '/admin/learning-rewards', fields: [],
         columns: [
           { title: 'When', width: 170, render: (_, r: any) => fmtDate(r.createdAt) },
-          { title: 'Student id', dataIndex: 'userId' },
+          { title: 'Student', render: (_, r: any) => r.userId?.email ?? r.userId },
           { title: 'Rule', dataIndex: 'note', width: 180 },
           { title: 'Coins', dataIndex: 'amount', width: 90 },
           { title: '', width: 120, render: (_, r: any) => <Button size="small" onClick={() => { setReason(''); setTarget(r); }}>Reclaim…</Button> },
