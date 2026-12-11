@@ -204,6 +204,10 @@ export function LearningSettingsPage() {
               <Col xs={12} md={4}><Form.Item name="startLevel" label="Start level (no history)"><Select options={['easy', 'medium', 'hard'].map((v) => ({ value: v, label: v }))} /></Form.Item></Col>
               <Col xs={12} md={4}><Form.Item name="defaultQuestions" label="Questions per session"><InputNumber min={5} max={20} style={{ width: '100%' }} /></Form.Item></Col>
               <Col xs={12} md={4}><Form.Item name="maxQuestions" label="Most a student can ask for"><InputNumber min={5} max={50} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="levels" label="Difficulty levels students may get" rules={[{ required: true }]}><Select mode="multiple" options={['easy', 'medium', 'hard'].map((v) => ({ value: v, label: v }))} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="allowRepeats" label="Reuse questions the student has already answered" valuePropName="checked" tooltip="Off: a session ends when only seen questions are left"><Switch /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="minutesPerQuestion" label="Minutes per question (time-budget sessions)"><InputNumber min={0.25} max={10} step={0.25} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="revisionEvery" label="Due-revision question every N (0 = off)" tooltip="Needs the revision calendar feature"><InputNumber min={0} max={20} style={{ width: '100%' }} /></Form.Item></Col>
             </Row>
           </SettingsForm>
         ),
