@@ -737,11 +737,11 @@ function CurrentAffairsAdmin() {
   return (
     <>
       <ResourcePage cfg={{
-        title: 'Current affairs stories',
+        title: 'Current affairs stories', itemName: 'story',
         description: 'Facts, background and commentary are kept apart. Link only reviewed, published questions. A second person must review before publishing.',
         listUrl: '/admin/current-affairs', createLabel: 'New story', drawerWidth: 720,
         columns: [
-          { title: 'Story', render: (_, r: any) => <Space direction="vertical" size={0}><Typography.Text strong>{r.title}</Typography.Text><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.sourceName} · {fmtDate(r.sourcePublishedAt)} · {r.questionIds?.length ?? 0} questions</Typography.Text></Space> },
+          { title: 'Story', render: (_, r: any) => <Space direction="vertical" size={0}><Typography.Text strong>{r.title}</Typography.Text><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.sourceName} · {dayjs(r.sourcePublishedAt).format('D MMM YYYY')} · {r.questionIds?.length ?? 0} questions</Typography.Text></Space> },
           { title: 'Status', width: 190, render: (_, r: any) => <Space direction="vertical" size={0}><Tag color={CA_COLOR[r.status]}>{r.status}{r.corrections?.length ? ` · ${r.corrections.length} correction(s)` : ''}</Tag><Typography.Text type="secondary" style={{ fontSize: 12 }}>edited by {r.updatedBy?.name ?? '—'}{r.reviewedBy ? ` · reviewed by ${r.reviewedBy.name}` : ''}</Typography.Text></Space> },
         ],
         rowActions: (r: any) => (
@@ -756,7 +756,7 @@ function CurrentAffairsAdmin() {
         toForm: (r: any) => ({ ...r, targetIds: (r.targetIds ?? []).map((t: any) => t._id ?? t), questionIds: (r.questionIds ?? []).map(String), sourcePublishedAt: r.sourcePublishedAt ? dayjs(r.sourcePublishedAt) : undefined }),
         toPayload: (v: any) => ({
           title: v.title, facts: v.facts, background: v.background || undefined, commentary: v.commentary || undefined, titleHi: v.titleHi || undefined, factsHi: v.factsHi || undefined,
-          sourceUrl: v.sourceUrl, sourceName: v.sourceName, sourcePublishedAt: v.sourcePublishedAt?.toISOString(), topic: v.topic || undefined, targetIds: v.targetIds ?? [], questionIds: v.questionIds ?? [],
+          sourceUrl: v.sourceUrl, sourceName: v.sourceName, sourcePublishedAt: v.sourcePublishedAt, topic: v.topic || undefined, targetIds: v.targetIds ?? [], questionIds: v.questionIds ?? [],
         }),
         fields: [
           { name: 'title', label: 'Headline (your own words)', required: true },
@@ -770,7 +770,7 @@ function CurrentAffairsAdmin() {
           { name: 'sourceUrl', label: 'Source link', required: true, help: 'https on an allowed domain (Allowed sources below).' },
           { name: 'topic', label: 'Topic', span: 'half' },
           { name: 'targetIds', label: 'Target exams', type: 'remoteMulti', remote: { url: '/admin/catalog/tree' }, span: 'half' },
-          { name: 'questionIds', label: 'Reviewed question IDs (published only)', type: 'tags' },
+          { name: 'questionIds', label: 'Practice questions', type: 'questions', help: 'Search published, reviewed questions by their text. Students get a quiz from these. Leave empty for a read-only story.' },
         ],
       }} />
       <Modal open={!!fixing} title={`Correct "${fixing?.title}"?`} okText="Publish correction" okButtonProps={{ danger: true, disabled: !note.trim() }}

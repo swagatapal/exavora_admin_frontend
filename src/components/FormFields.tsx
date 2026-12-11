@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { Button, DatePicker, Form, Input, InputNumber, Select, Space, Switch, Upload, App, Image } from 'antd';
 import { MinusCircleOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -6,7 +6,7 @@ import { api, errorMessage } from '../api/client';
 import { useGet } from '../api/hooks';
 
 export type FieldType =
-  | 'text' | 'textarea' | 'number' | 'switch' | 'select' | 'multiselect' | 'tags' | 'date' | 'day' | 'remote' | 'remoteMulti' | 'image' | 'list' | 'password';
+  | 'text' | 'textarea' | 'number' | 'switch' | 'select' | 'multiselect' | 'tags' | 'date' | 'day' | 'remote' | 'remoteMulti' | 'questions' | 'image' | 'list' | 'password';
 
 export interface Field {
   name: string;
@@ -43,6 +43,21 @@ export function RemoteSelect({ url, labelKey, valueKey, params, multiple, ...res
     <Select showSearch optionFilterProp="label" loading={isLoading} mode={multiple ? 'multiple' : undefined} allowClear
       options={toOptions(data, labelKey, valueKey)} {...rest} />
   );
+}
+
+/** Search published questions by text and pick several; the form value stays a list of ids. */
+export function QuestionSelect({ value = [], onChange }: { value?: string[]; onChange?: (v: string[]) => void }) {
+  const [opts, setOpts] = useState<{ label: string; value: string }[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const search = async (q: string) => {
+    const { data } = await api.get('/admin/questions', { params: { status: 'published', search: q || undefined, limit: 20 } });
+    const list = (data.items ?? []).map((x: any) => ({ value: x._id as string, label: String(x.translations?.en?.text ?? x._id).replace(/\s+/g, ' ').slice(0, 90) }));
+    setOpts(list);
+    setNames((n) => ({ ...n, ...Object.fromEntries(list.map((o: any) => [o.value, o.label])) }));
+  };
+  useEffect(() => { search(''); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const all = [...opts, ...value.filter((v) => !opts.some((o) => o.value === v)).map((v) => ({ value: v, label: names[v] ?? `Question …${v.slice(-6)}` }))];
+  return <Select mode="multiple" showSearch filterOption={false} onSearch={search} options={all} value={value} onChange={onChange} placeholder="Search published questions by text" />;
 }
 
 export function ImageInput({ value, onChange }: { value?: string; onChange?: (v: string) => void }) {
@@ -85,6 +100,7 @@ function control(f: Field) {
     case 'day': return <DatePicker style={{ width: '100%' }} placeholder={f.placeholder} />;
     case 'remote': return <RemoteSelect {...f.remote!} placeholder={f.placeholder} />;
     case 'remoteMulti': return <RemoteSelect {...f.remote!} multiple placeholder={f.placeholder} />;
+    case 'questions': return <QuestionSelect />;
     case 'image': return <ImageInput />;
     default: return <Input placeholder={f.placeholder} />;
   }
