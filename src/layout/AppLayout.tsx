@@ -39,6 +39,7 @@ export const NAV = [
     { key: '/reward-store', label: 'Reward store', icon: <GiftOutlined />, perm: 'coins.manage' },
     { key: '/gift-cards', label: 'Gift Cards', icon: <GiftOutlined />, perm: 'giftcards.manage' },
     { key: '/leaderboards', label: 'Leaderboards', icon: <TrophyOutlined />, perm: 'leaderboards.manage' },
+    { key: '/passport', label: 'Exam passport', icon: <TrophyOutlined />, perm: 'exams.manage' },
     { key: '/battles', label: 'Quiz battles', icon: <ThunderboltOutlined />, perm: 'leaderboards.manage' },
     { key: '/referrals', label: 'Referrals & Partners', icon: <ShareAltOutlined />, perm: 'referrals.manage' },
   ] },

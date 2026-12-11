@@ -20,7 +20,7 @@ import { StudentsPage } from './pages/StudentsPage';
 import { NotificationsPage, SupportPage, CmsPage, FlashcardsPage } from './pages/EngagementPages';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage, AdminsPage, AuditPage, MastersPage } from './pages/AdminPages';
-import { LearningSettingsPage, BattlesPage, CommunityPage } from './pages/LearningPages';
+import { LearningSettingsPage, BattlesPage, CommunityPage, PassportPage } from './pages/LearningPages';
 
 function Guard({ perm, children }: { perm?: string; children: ReactElement }) {
   const { can } = useAuth();
@@ -48,6 +48,7 @@ export function AppRoutes() {
         <Route path="learning" element={g('exams.manage', <LearningSettingsPage />)} />
         <Route path="experiments" element={g('features.manage', <ExperimentsPage />)} />
         <Route path="opportunities" element={g('exams.manage', <OpportunitiesPage />)} />
+        <Route path="passport" element={g('exams.manage', <PassportPage />)} />
         <Route path="battles" element={g('leaderboards.manage', <BattlesPage />)} />
         <Route path="organizations" element={g('organizations.manage', <OrganizationsPage />)} />
         <Route path="community" element={g('community.manage', <CommunityPage />)} />

@@ -670,6 +670,7 @@ function OfflineAdmin() {
 }
 
 /** Examination passport (F14): rules that issue credentials from a student's own results, the issued list, and revocation after a correction. */
+export const PassportPage = () => <PassportAdmin />;
 function PassportAdmin() {
   const [revoking, setRevoking] = useState<any>(null);
   const [reason, setReason] = useState('');
@@ -680,38 +681,40 @@ function PassportAdmin() {
       <ResourcePage cfg={{
         title: 'Credential rules',
         description: 'A student receives the credential when their own submitted, published result on this exam reaches the percentage. Only the wording and the active switch change after creation.',
-        listUrl: '/admin/passport/definitions', createLabel: 'New rule',
+        listUrl: '/admin/passport/definitions', createLabel: 'New rule', newValues: { active: true, kind: 'assessment_score' },
         columns: [
           { title: 'Credential', render: (_, r: any) => <Space direction="vertical" size={0}><Typography.Text strong>{r.title}</Typography.Text><code style={{ fontSize: 12 }}>{r.key}</code></Space> },
-          { title: 'Rule', render: (_, r: any) => `${r.rule?.examId?.title ?? 'exam'} ≥ ${r.rule?.minPercentage}%` },
+          { title: 'Rule', render: (_, r: any) => (r.kind === 'mastery_milestone' ? `${r.rule?.masteredConcepts}+ concepts mastered` : `${r.rule?.examId?.title ?? 'exam'} ≥ ${r.rule?.minPercentage}%`) },
           { title: 'Active', dataIndex: 'active', render: (v: boolean) => <Tag color={v ? 'green' : 'default'}>{v ? 'active' : 'off'}</Tag> },
         ],
-        toForm: (r: any) => ({ ...r, examId: r.rule?.examId?._id, minPercentage: r.rule?.minPercentage }),
-        toPayload: (v: any, editing: any) => (editing ? { title: v.title, description: v.description, active: v.active } : { key: v.key, title: v.title, description: v.description, active: v.active ?? true, rule: { examId: v.examId, minPercentage: v.minPercentage } }),
+        toForm: (r: any) => ({ ...r, examId: r.rule?.examId?._id, minPercentage: r.rule?.minPercentage, masteredConcepts: r.rule?.masteredConcepts }),
+        toPayload: (v: any, editing: any) => (editing ? { title: v.title, description: v.description, active: v.active } : { key: v.key, title: v.title, description: v.description, active: v.active ?? true, kind: v.kind ?? 'assessment_score', rule: v.kind === 'mastery_milestone' ? { masteredConcepts: v.masteredConcepts } : { examId: v.examId, minPercentage: v.minPercentage } }),
         fields: [
           { name: 'key', label: 'Key', required: true, hideOnEdit: true, help: 'lowercase, e.g. ctet_mock1_60' },
           { name: 'title', label: 'Title', required: true }, { name: 'description', label: 'Description', type: 'textarea' },
-          { name: 'examId', label: 'Exam', type: 'remote', remote: { url: '/admin/exams', labelKey: 'title' }, hideOnEdit: true, span: 'half' },
-          { name: 'minPercentage', label: 'Minimum %', type: 'number', min: 1, hideOnEdit: true, span: 'half' },
+          { name: 'kind', label: 'Credential type', type: 'select', hideOnEdit: true, help: 'Exam score: needs an exam and a minimum %. Mastery milestone: needs a number of concepts the student has mastered. Leave the other fields empty.', options: [{ label: 'Exam score', value: 'assessment_score' }, { label: 'Mastery milestone', value: 'mastery_milestone' }] },
+          { name: 'examId', label: 'Exam (exam score only)', type: 'remote', remote: { url: '/admin/exams', labelKey: 'title' }, hideOnEdit: true, span: 'half' },
+          { name: 'minPercentage', label: 'Minimum % (exam score only)', type: 'number', min: 1, hideOnEdit: true, span: 'half' },
+          { name: 'masteredConcepts', label: 'Concepts mastered (milestone only)', type: 'number', min: 1, hideOnEdit: true, span: 'half' },
           { name: 'active', label: 'Issuing', type: 'switch' },
         ],
       }} />
       <Table size="small" rowKey="_id" title={() => <Typography.Text strong>Issued credentials</Typography.Text>} dataSource={issued?.items ?? []} pagination={false} columns={[
         { title: 'Student', render: (_, r: any) => r.userId?.name ?? '—' }, { title: 'Credential', dataIndex: 'title' },
         { title: 'Result', render: (_, r: any) => `${r.evidence?.percentage}%` }, { title: 'Issued', render: (_, r: any) => fmtDate(r.createdAt) },
-        { title: 'Status', render: (_, r: any) => <Tag color={r.status === 'valid' ? 'green' : 'red'}>{r.status}</Tag> },
+        { title: 'Status', render: (_, r: any) => <Space direction="vertical" size={0}><Tag color={r.status === 'valid' ? 'green' : 'red'}>{r.status}</Tag>{r.revokedReason && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.revokedReason}</Typography.Text>}</Space> },
         { title: '', render: (_, r: any) => r.status === 'valid' && <Button size="small" danger onClick={() => { setReason(''); setRevoking(r); }}>Revoke</Button> },
       ]} />
       <Modal open={!!revoking} title="Revoke this credential?" okText="Revoke" okButtonProps={{ danger: true, disabled: reason.trim().length < 5 }}
         onOk={() => { revoke.mutate({ id: revoking._id, reason }); setRevoking(null); }} onCancel={() => setRevoking(null)}>
-        <Typography.Paragraph type="secondary">Shared links keep working but show it as revoked, without the result. The student can claim again and is reissued only if they still qualify.</Typography.Paragraph>
+        <Typography.Paragraph type="secondary">Shared links stay open but show this credential as revoked, without the result. The student can claim again and is reissued only if they still qualify.</Typography.Paragraph>
         <Input.TextArea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, e.g. paper key corrected" />
       </Modal>
       <SettingsForm settingKey="passport" title="Sharing rules">
         <Row gutter={16}>
           <Col xs={12} md={6}><Form.Item name="defaultShareDays" label="Default link life (days)"><InputNumber min={1} max={365} style={{ width: '100%' }} /></Form.Item></Col>
           <Col xs={12} md={6}><Form.Item name="maxShareDays" label="Longest link life (days)"><InputNumber min={1} max={365} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col xs={24} md={12}><Form.Item name="verifyBaseUrl" label="Public verification page (https, optional)" extra="The web page that shows a shared passport. Leave empty until one exists; the app then shares the code only."><Input /></Form.Item></Col>
+          <Col xs={24} md={12}><Form.Item name="verifyBaseUrl" label="Public verification page (https, optional)" extra="Leave empty to use the built-in page on this server (open in any browser, never indexed by search engines). Set it only if you host your own page that reads /verify/:token."><Input /></Form.Item></Col>
         </Row>
         <Typography.Text type="secondary">Public links show only the chosen credentials, never email, phone, birth date or rank; the first name only if the student chose it.</Typography.Text>
       </SettingsForm>
