@@ -33,7 +33,10 @@ export function OpportunitiesPage() {
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <ResourcePage cfg={{
         title: 'Exam opportunities',
-        description: 'Official exam notices for students. Use only the authority\'s own links; dates without a firm value can be left empty ("to be announced") or marked tentative. Students never apply or pay through the app.',
+        itemName: 'notice',
+        description: 'Official exam notices. Use only the authority\'s own links.',
+        // an empty date shows to students as "to be announced"; delete the rows a notice does not have
+        newValues: { dates: ['application_start', 'application_end', 'admit_card', 'exam', 'result'].map((kind) => ({ kind })) },
         listUrl: '/admin/opportunities',
         params: status === 'all' ? {} : { status },
         createLabel: 'New notice',
@@ -42,7 +45,7 @@ export function OpportunitiesPage() {
         columns: [
           { title: 'Notice', render: (_, r: any) => <Space direction="vertical" size={0}><Typography.Text strong>{r.title}</Typography.Text><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.authority}{r.noticeId ? ` · ${r.noticeId}` : ''} · {r.targetId?.name ?? '—'} · {r.jurisdiction}</Typography.Text></Space> },
           { title: 'Key dates', width: 220, render: (_, r: any) => <Space direction="vertical" size={0}>{(r.dates ?? []).filter((d: any) => d.kind !== 'notification').map((d: any) => <Typography.Text key={d.kind} style={{ fontSize: 12 }}>{kindLabel(d.kind)}: {d.at ? fmtDate(d.at) : 'TBA'}{d.tentative ? ' (tentative)' : ''}</Typography.Text>)}</Space> },
-          { title: 'Status', width: 170, render: (_, r: any) => <Space direction="vertical" size={0}><Tag color={STATUS_COLOR[r.status]}>{r.status} · v{r.version}</Tag><Typography.Text type="secondary" style={{ fontSize: 12 }}>edited by {r.updatedBy?.name ?? '—'}{r.reviewedBy ? ` · reviewed by ${r.reviewedBy.name}` : ''}</Typography.Text>{r.lastVerifiedAt ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>verified {fmtDate(r.lastVerifiedAt)}</Typography.Text> : null}</Space> },
+          { title: 'Status', width: 170, render: (_, r: any) => <Space direction="vertical" size={0}><Tag color={STATUS_COLOR[r.status]}>{r.status} · v{r.version}</Tag><Typography.Text type="secondary" style={{ fontSize: 12 }}>edited by {r.updatedBy?.name ?? '—'}{r.reviewedBy ? ` · reviewed by ${r.reviewedBy.name}` : ''}</Typography.Text>{r.lastVerifiedAt ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>verified {fmtDate(r.lastVerifiedAt)}</Typography.Text> : null}{r.status === 'published' ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.followers} following</Typography.Text> : null}</Space> },
         ],
         rowActions: (r: any) => (
           <Space>
@@ -92,18 +95,18 @@ export function OpportunitiesPage() {
           { name: 'qualifications', label: 'Qualifications (any one)', type: 'multiselect', options: quals, span: 'half' },
           { name: 'relaxations', label: 'Upper-age relaxations', type: 'list', fields: [{ name: 'category', label: 'Category code', required: true }, { name: 'years', label: 'Years', type: 'number', required: true }, { name: 'note', label: 'Note' }] },
           { name: 'otherConditions', label: 'Other conditions (shown to students, not checked)', type: 'textarea' },
-          { name: 'amendmentNote', label: 'What changed (required when editing a published notice)', type: 'textarea', hideOnEdit: false },
+          { name: 'amendmentNote', label: 'What changed (required when editing a published notice; followers are notified)', type: 'textarea', hideOnEdit: false },
         ],
       }} />
       <Modal open={!!cancelling} title={`Cancel "${cancelling?.title}"?`} okText="Cancel notice" okButtonProps={{ danger: true, disabled: !note.trim() }}
         onOk={() => { cancel.mutate({ id: cancelling._id, note }); setCancelling(null); }} onCancel={() => setCancelling(null)}>
-        <Typography.Paragraph type="secondary">Everyone who bookmarked it or set reminders is notified with this reason.</Typography.Paragraph>
+        <Typography.Paragraph type="secondary">{cancelling?.followers ?? 0} student(s) who saved it or set reminders will be notified with this reason.</Typography.Paragraph>
         <Input.TextArea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason, as stated by the authority" />
       </Modal>
       <SettingsForm settingKey="radar" title="Radar rules">
         <Row gutter={16}>
           <Col xs={24} md={12}><Form.Item name="allowedDomains" label="Allowed official domains (sub-domains included)"><Select mode="tags" tokenSeparators={[',', ' ']} /></Form.Item></Col>
-          <Col xs={24} md={6}><Form.Item name="reminderDaysBefore" label="Reminder days before a date"><Select mode="multiple" options={[0, 1, 2, 3, 5, 7, 10, 14, 30].map((n) => ({ value: n, label: n === 0 ? 'On the day' : `${n} days` }))} /></Form.Item></Col>
+          <Col xs={24} md={6}><Form.Item name="reminderDaysBefore" label="Reminder days before a date"><Select mode="multiple" options={[0, 1, 2, 3, 5, 7, 10, 14, 30].map((n) => ({ value: n, label: n === 0 ? 'On the day' : n === 1 ? '1 day' : `${n} days` }))} /></Form.Item></Col>
           <Col xs={24} md={6}><Form.Item name="qualifications" label="Qualification codes"><Select mode="tags" tokenSeparators={[',']} /></Form.Item></Col>
         </Row>
         <Typography.Text type="secondary">Reminders go only to students who chose them, for firm (non-tentative) dates. Eligibility checks are preliminary and store nothing.</Typography.Text>

@@ -8,6 +8,10 @@ import { useAuth } from '../auth/AuthContext';
 
 export interface ResourceConfig<T = any> {
   title: string;
+  /** Singular name for the drawer heading ('New notice'); defaults to the title without a trailing 's'. */
+  itemName?: string;
+  /** Starting values of the create form. */
+  newValues?: Record<string, any>;
   description?: ReactNode;
   listUrl: string;
   createUrl?: string;
@@ -60,6 +64,7 @@ export function ResourcePage<T extends { _id?: string }>({ cfg }: { cfg: Resourc
     setEditing(row);
     form.resetFields();
     if (row) form.setFieldsValue(datesToForm(cfg.toForm ? cfg.toForm(row) : (row as any), cfg.fields));
+    else if (cfg.newValues) form.setFieldsValue(cfg.newValues);
     setOpen(true);
   };
 
@@ -90,7 +95,7 @@ export function ResourcePage<T extends { _id?: string }>({ cfg }: { cfg: Resourc
     >
       <Table<T> rowKey={(r: any) => r._id ?? r.key ?? r.code} loading={isLoading} dataSource={rows} columns={columns} scroll={{ x: true }}
         pagination={paged ? { current: page.page, pageSize: page.limit, total: data.total, showSizeChanger: true, onChange: (p, l) => setPage({ page: p, limit: l }) } : false} />
-      <Drawer title={`${editing ? 'Edit' : 'New'} ${cfg.title.replace(/s$/, '')}`} width={cfg.drawerWidth ?? 560} open={open} onClose={() => setOpen(false)} destroyOnHidden
+      <Drawer title={`${editing ? 'Edit' : 'New'} ${cfg.itemName ?? cfg.title.replace(/s$/, '')}`} width={cfg.drawerWidth ?? 560} open={open} onClose={() => setOpen(false)} destroyOnHidden
         extra={<Button type="primary" loading={save.isPending} onClick={() => form.submit()}>Save</Button>}>
         <Form form={form} layout="vertical" onFinish={(v) => save.mutate(v, { onSuccess: () => setOpen(false) })}>
           {cfg.fields.filter((f) => !(editing && f.hideOnEdit)).map((f) => <FieldItem key={f.name} f={f} />)}
