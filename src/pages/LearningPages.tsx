@@ -147,6 +147,20 @@ function SyllabusEditor() {
 }
 
 /** Learning intelligence: concept mastery rules and operations, readiness index weights and the spaced-repetition schedule. */
+function FriendStats() {
+  const { data } = useGet<any>('/admin/challenges/stats');
+  if (!data) return null;
+  return (
+    <Row gutter={16}>
+      <Col xs={12} md={4}><Statistic title={`Challenges (${data.month})`} value={data.challenges} /></Col>
+      <Col xs={12} md={5}><Statistic title="Friends who joined from an invite" value={data.invitedPlayers} /></Col>
+      <Col xs={12} md={5}><Statistic title="…and signed up" value={data.signedUp} /></Col>
+      <Col xs={12} md={5}><Statistic title="Invites rewarded" value={data.rewardedInvites} /></Col>
+      <Col xs={12} md={5}><Statistic title="Reward budget used" value={data.coinsSpent} suffix={data.budget ? `/ ${data.budget}` : '(rewards off)'} /></Col>
+    </Row>
+  );
+}
+
 export function LearningSettingsPage() {
   return (
     <Tabs tabPosition="left" items={[
@@ -439,8 +453,41 @@ export function BattlesPage() {
               <Col xs={12} md={4}><Form.Item name="maxExpiryHours" label="Longest (hours)"><InputNumber min={1} max={720} style={{ width: '100%' }} /></Form.Item></Col>
               <Col xs={12} md={4}><Form.Item name="maxParticipants" label="Players at most"><InputNumber min={2} max={50} style={{ width: '100%' }} /></Form.Item></Col>
               <Col xs={12} md={4}><Form.Item name="maxActivePerUser" label="Open per student"><InputNumber min={1} max={20} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="guestPlay" label="Guests can play before signing up" valuePropName="checked"><Switch /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="maxGuestsPerChallenge" label="Guests per challenge" help="Invite limit for people without an account"><InputNumber min={0} max={20} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={24} md={16}><Form.Item name="storeUrl" label="App download link (https)" help="Shown on the web page when a friend does not have the app yet"><Input placeholder="https://play.google.com/store/apps/details?id=…" /></Form.Item></Col>
+            </Row>
+            <Typography.Title level={5}>Invite rewards (off while the budget is 0)</Typography.Title>
+            <Typography.Paragraph type="secondary">Coins are paid once per friend, only after the friend has signed up, verified their email and answered the challenge. Never to the creator themselves.</Typography.Paragraph>
+            <Row gutter={16}>
+              <Col xs={12} md={4}><Form.Item name="inviterCoins" label="Coins to the inviter"><InputNumber min={0} max={1000} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="inviteeCoins" label="Coins to the friend"><InputNumber min={0} max={1000} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="monthlyBudgetCoins" label="Monthly budget (coins)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="maxRewardsPerInviterPerMonth" label="Rewards per inviter / month"><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="minAnswered" label="Questions the friend must answer"><InputNumber min={1} max={50} style={{ width: '100%' }} /></Form.Item></Col>
             </Row>
           </SettingsForm>
+          <FriendStats />
+          <ResourcePage cfg={{
+            title: 'Challenge templates', itemName: 'template', listUrl: '/admin/challenge-templates', createUrl: '/admin/challenge-templates', updateUrl: (t: any) => `/admin/challenge-templates/${t._id}`, updateMethod: 'patch',
+            deleteUrl: (t: any) => `/admin/challenge-templates/${t._id}`, permission: 'leaderboards.manage', drawerWidth: 640, createLabel: 'New template',
+            description: 'A fixed, checked set of 5–50 published questions students can start a challenge from. Only questions that are still published are used.',
+            newValues: { active: true },
+            fields: [
+              { name: 'title', label: 'Title', required: true },
+              { name: 'subjectId', label: 'Subject', type: 'remote', required: true, remote: { url: '/admin/subjects' }, hideOnEdit: true, help: 'Every question must belong to this subject' },
+              { name: 'questionIds', label: 'Questions', type: 'questions', required: true },
+              { name: 'active', label: 'Offered to students', type: 'switch' },
+            ],
+            toForm: (t: any) => ({ ...t, subjectId: t.subjectId?._id ?? t.subjectId }),
+            toPayload: (v: any, editing: any) => (editing ? { title: v.title, questionIds: v.questionIds, active: v.active } : v),
+            columns: [
+              { title: 'Title', dataIndex: 'title' },
+              { title: 'Subject', render: (_: any, t: any) => t.subjectId?.name ?? '—' },
+              { title: 'Questions', width: 100, render: (_: any, t: any) => t.questionIds?.length ?? 0 },
+              { title: 'Status', width: 100, render: (_: any, t: any) => <StatusTag s={t.active ? 'active' : 'hidden'} /> },
+            ],
+          }} />
           <ResourcePage cfg={{
             title: 'Reported challenges', listUrl: '/admin/challenges', params: { reported: true }, fields: [],
             columns: [
