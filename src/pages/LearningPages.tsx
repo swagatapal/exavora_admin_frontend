@@ -405,7 +405,7 @@ export function BattlesPage() {
         key: 'book', label: 'Revision book', children: (
           <SettingsForm settingKey="revisionBook" title="Revision book rules" extra={<Typography.Text type="secondary">Books are built from the student's own wrong answers on published questions, with the current explanation. No AI text, no PDF. A book is marked outdated when a source question is corrected.</Typography.Text>}>
             <Row gutter={16}>
-              <Col xs={12} md={4}><Form.Item name="monthlyLimit" label="Books per student per month"><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="monthlyLimit" label="Books per student per month" tooltip="0 stops every student from making new books"><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
               <Col xs={12} md={4}><Form.Item name="maxChaptersFull" label="Chapters, full edition"><InputNumber min={1} max={60} style={{ width: '100%' }} /></Form.Item></Col>
               <Col xs={12} md={4}><Form.Item name="maxChaptersExamEve" label="Chapters, exam-eve"><InputNumber min={1} max={30} style={{ width: '100%' }} /></Form.Item></Col>
               <Col xs={12} md={4}><Form.Item name="maxItemsPerChapter" label="Questions per chapter"><InputNumber min={1} max={30} style={{ width: '100%' }} /></Form.Item></Col>
