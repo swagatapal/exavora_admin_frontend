@@ -102,8 +102,9 @@ export function QuestionReportsPage() {
     )}
     <ResourcePage cfg={{
       title: 'Question reports',
-      description: 'Problems students reported in questions they answered. Reply is shown to the student; the note stays internal.',
+      description: 'Your reply goes to the student; the note stays internal.',
       listUrl: '/admin/question-reports',
+      createUrl: '', // staff review reports, they do not file them
       params: status === 'all' ? {} : { status },
       updateUrl: (r: any) => `/admin/question-reports/${r._id}`,
       toolbar: <Segmented value={status} onChange={(v) => setStatus(String(v))} options={[{ value: 'open', label: 'Open' }, { value: 'triaged', label: 'Triaged' }, { value: 'resolved', label: 'Resolved' }, { value: 'rejected', label: 'Rejected' }, { value: 'all', label: 'All' }]} />,
@@ -119,6 +120,14 @@ export function QuestionReportsPage() {
           <Button size="small" onClick={() => nav(`/questions?edit=${r.questionId}`)}>Open question</Button>
           <Popover trigger="click" content={<div style={{ maxWidth: 320 }}><Impact id={r._id} /></div>}><Button size="small">Impact</Button></Popover>
         </Space>
+      ),
+      itemName: 'report',
+      formHeader: (r: any) => (
+        <Card size="small" style={{ marginBottom: 16 }}>
+          <Typography.Paragraph strong style={{ marginBottom: 4 }}>{r.question || '—'}</Typography.Paragraph>
+          <Tag>{label(r.category)}</Tag> <Typography.Text type="secondary">{r.userId?.name ?? ''}</Typography.Text>
+          {r.description ? <Typography.Paragraph style={{ margin: '8px 0 0' }}>“{r.description}”</Typography.Paragraph> : <Typography.Text type="secondary"> No details given.</Typography.Text>}
+        </Card>
       ),
       toForm: (r: any) => ({ status: r.status === 'open' ? 'triaged' : r.status, outcome: r.outcome, response: r.response, note: r.note }),
       fields: [

@@ -29,6 +29,8 @@ export interface ResourceConfig<T = any> {
   params?: Record<string, unknown>;
   drawerWidth?: number;
   createLabel?: string;
+  /** Read-only context shown above the form fields when editing a row. */
+  formHeader?: (row: T) => ReactNode;
   /** Fetch the full record before editing (when the list returns a summary). */
   loadRow?: (row: T) => Promise<T>;
 }
@@ -98,6 +100,7 @@ export function ResourcePage<T extends { _id?: string }>({ cfg }: { cfg: Resourc
       <Drawer title={`${editing ? 'Edit' : 'New'} ${cfg.itemName ?? cfg.title.replace(/s$/, '')}`} width={cfg.drawerWidth ?? 560} open={open} onClose={() => setOpen(false)} destroyOnHidden
         extra={<Button type="primary" loading={save.isPending} onClick={() => form.submit()}>Save</Button>}>
         <Form form={form} layout="vertical" onFinish={(v) => save.mutate(v, { onSuccess: () => setOpen(false) })}>
+          {editing && cfg.formHeader?.(editing)}
           {cfg.fields.filter((f) => !(editing && f.hideOnEdit)).map((f) => <FieldItem key={f.name} f={f} />)}
         </Form>
       </Drawer>
