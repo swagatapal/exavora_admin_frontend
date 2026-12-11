@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
 import { Alert, Button, Col, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag, Typography } from 'antd';
 import { del, patch, post, put, useAction, useGet } from '../api/hooks';
-import { RemoteSelect } from '../components/FormFields';
 import { ResourcePage } from '../components/ResourcePage';
 import { SettingsForm } from '../components/SettingsForm';
 import { useAuth } from '../auth/AuthContext';
@@ -102,6 +101,14 @@ function SyllabusEditor() {
   const [target, setTarget] = useState<string | undefined>();
   const { data, isLoading } = useGet<any>(target ? `/admin/syllabus/${target}` : null);
   const { data: subjects } = useGet<any[]>('/admin/subjects');
+  const { data: tree } = useGet<any[]>('/admin/catalog/tree');
+  // only exam targets can carry a syllabus; categories above them would never reach a student's map
+  const targetOptions = useMemo(() => {
+    const out: { label: string; value: string }[] = [];
+    const walk = (list: any[], prefix = '') => list.forEach((n) => { if (n.kind === 'exam_target') out.push({ label: prefix + n.name, value: n._id }); walk(n.children ?? [], `${prefix}${n.name} › `); });
+    walk(Array.isArray(tree) ? tree : []);
+    return out;
+  }, [tree]);
   const [rows, setRows] = useState<SyllabusRow[]>([]);
   useEffect(() => setRows(data?.concepts ?? []), [data]);
   const topicOptions = useMemo(() => (subjects ?? []).flatMap((s: any) => s.topics.map((t: any) => ({ label: `${s.name} › ${t.name}`, value: t._id }))), [subjects]);
@@ -110,10 +117,10 @@ function SyllabusEditor() {
   const set = (i: number, patchRow: SyllabusRow) => setRows((rs) => rs.map((r, k) => (k === i ? { ...r, ...patchRow } : r)));
   return (
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <Alert type="info" showIcon message="Students see the concept map as exactly this syllabus, with coverage weighted by these numbers. Concepts without enough evidence count as unknown, never as 0 %." />
+      <Alert type="info" showIcon message="Students see the concept map as exactly this syllabus, with coverage weighted by these numbers. Concepts without enough evidence count as unknown, never as 0 %. Prerequisites (which concept to learn first) are set per topic under Content › Subjects & topics." />
       <Space wrap>
         <Typography.Text strong>Target exam</Typography.Text>
-        <RemoteSelect url="/admin/catalog/tree" value={target} onChange={setTarget} placeholder="Choose a target" style={{ width: 320 }} />
+        <Select showSearch optionFilterProp="label" options={targetOptions} value={target} onChange={setTarget} placeholder="Choose an exam target" style={{ width: 320 }} aria-label="Target exam" />
         {data && <Tag>version {data.version}</Tag>}
         {target && <Tag color={Math.abs(total - 100) < 0.01 ? 'green' : 'orange'}>total weight {Math.round(total * 10) / 10}</Tag>}
       </Space>
@@ -124,7 +131,7 @@ function SyllabusEditor() {
             { title: 'Concept', render: (_, r, i) => <Select showSearch optionFilterProp="label" style={{ width: 320 }} value={r.conceptId} options={topicOptions} onChange={(v) => set(i, { conceptId: v })} aria-label="Concept" /> },
             { title: 'Weight', width: 120, render: (_, r, i) => <InputNumber min={0.1} max={100} value={r.weight} onChange={(v) => set(i, { weight: v ?? undefined })} aria-label="Weight" /> },
             { title: 'Official', width: 90, render: (_, r, i) => <Switch checked={r.estimated === false} onChange={(v) => set(i, { estimated: !v })} aria-label="Official weight" /> },
-            { title: 'Source (required for official)', render: (_, r, i) => <Input value={r.source ?? ''} maxLength={300} onChange={(e) => set(i, { source: e.target.value })} placeholder="e.g. official notification, year" aria-label="Source" /> },
+            { title: 'Source (required for official)', render: (_, r, i) => <Input value={r.source ?? ''} maxLength={300} status={r.estimated === false && !r.source?.trim() ? 'error' : undefined} onChange={(e) => set(i, { source: e.target.value })} placeholder="e.g. official notification, year" aria-label="Source" /> },
             { title: '', width: 60, render: (_, __, i) => <Button size="small" danger onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))}>Remove</Button> },
           ]} />
       )}
