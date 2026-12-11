@@ -3,6 +3,7 @@ import dayjs from 'dayjs';
 import { Alert, Button, Col, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag, Typography } from 'antd';
 import { del, patch, post, put, useAction, useGet } from '../api/hooks';
 import { ResourcePage } from '../components/ResourcePage';
+import { RemoteSelect } from '../components/FormFields';
 import { SettingsForm } from '../components/SettingsForm';
 import { useAuth } from '../auth/AuthContext';
 import { fmtDate, StatusTag } from '../components/common';
@@ -148,7 +149,7 @@ function SyllabusEditor() {
 /** Learning intelligence: concept mastery rules and operations, readiness index weights and the spaced-repetition schedule. */
 export function LearningSettingsPage() {
   return (
-    <Tabs items={[
+    <Tabs tabPosition="left" items={[
       {
         key: 'mastery', label: 'Concept mastery', children: (
           <SettingsForm settingKey="intelligence" title="Mastery rules (algorithm m1)" extra={<Typography.Text type="secondary">Score = (weighted correct + 2) / (weighted answers + 4). Thresholds apply immediately; weights need a recompute.</Typography.Text>}>
@@ -297,6 +298,7 @@ export function LearningSettingsPage() {
             <Row gutter={16}>
               <Col xs={12} md={6}><Form.Item name="accuracyBand" label="Score range: accuracy ± (points)" help="Low/high estimate around the planned accuracy"><InputNumber min={0} max={50} style={{ width: '100%' }} /></Form.Item></Col>
               <Col xs={12} md={6}><Form.Item name="maxSaved" label="Saved plans per student"><InputNumber min={1} max={500} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={24} md={12}><Form.Item name="excludedExams" label="Tests without the simulator" help="Pick tests whose marking is too unusual to simulate. Their sections and marks are edited on the test itself (Content → Exams)."><RemoteSelect url="/admin/exams" labelKey="title" multiple placeholder="None: every published test is supported" /></Form.Item></Col>
             </Row>
           </SettingsForm>
         ),
