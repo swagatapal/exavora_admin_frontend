@@ -279,6 +279,10 @@ export function LearningSettingsPage() {
             <Row gutter={16} style={{ marginTop: 8 }}>
               {['easy', 'medium', 'hard'].map((k) => <Col xs={8} md={4} key={k}><Form.Item name={['mix', k]} label={k}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>)}
             </Row>
+            <Form.Item noStyle shouldUpdate>{({ getFieldValue }) => {
+              const total = ['easy', 'medium', 'hard'].reduce((n, k) => n + (getFieldValue(['mix', k]) ?? 0), 0);
+              return <Typography.Text type={total === 100 ? 'success' : 'danger'}>Total {total}%{total === 100 ? '' : ' - must be 100 to save'}</Typography.Text>;
+            }}</Form.Item>
           </SettingsForm>
         ),
       },
