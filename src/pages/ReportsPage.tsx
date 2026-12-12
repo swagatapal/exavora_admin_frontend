@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Alert, Button, Card, Col, DatePicker, Empty, Progress, Row, Segmented, Statistic, Table, Tabs, Tag, Typography, Space } from 'antd';
+import { Alert, Button, Card, Col, DatePicker, Empty, Form, InputNumber, Progress, Row, Segmented, Select, Statistic, Switch, Table, Tabs, Tag, Typography, Space } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { useGet } from '../api/hooks';
+import { RemoteSelect } from '../components/FormFields';
 import { SeriesChart } from '../components/Charts';
 import { inr } from '../components/common';
+import { SettingsForm } from '../components/SettingsForm';
 
 const STEP_LABELS: Record<string, string> = { registration: 'Registered', first_exam: 'First exam', second_exam: 'Second exam', package_viewed: 'Viewed a package', purchase: 'Purchased', subscription: 'Subscribed' };
 
@@ -13,6 +15,9 @@ function BusinessReports() {
   const params = { from: range[0].startOf('day').toISOString(), to: range[1].endOf('day').toISOString() };
   const { data: o, isLoading } = useGet<any>('/admin/reports/overview', params);
   const { data: funnel } = useGet<any[]>('/admin/reports/funnel', params);
+  const { data: act } = useGet<any>('/admin/reports/activation', params);
+  const [targetId, setTargetId] = useState<string>();
+  const { data: vi } = useGet<any>(targetId ? '/admin/reports/verified-improvement' : null, { targetId, from: params.from });
   const { data: series } = useGet<any[]>('/admin/reports/series', params);
   const { data: top } = useGet<any[]>('/admin/reports/top-exams', params);
   const revenueSeries = (series ?? []).map((d) => ({ date: d.date, ...d.revenue }));
@@ -33,6 +38,7 @@ function BusinessReports() {
         {card('Ad revenue (est.)', inr(o?.revenue.adsEstimatedInr))}{card('Total revenue', inr(o?.revenue.totalInr))}{card('Revenue / active student', inr(o?.revenue.revenuePerActiveStudentInr))}
         {card('Coins issued', o?.coins.issued)}{card('Coins redeemed', o?.coins.redeemed)}{card('Coins outstanding', o?.coins.outstanding)}
         {card('Retention D1', o?.retention.d1, '%')}{card('Retention D7', o?.retention.d7, '%')}{card('Retention D30', o?.retention.d30, '%')}
+        {card('Activation (first test within 24h)', act?.enough ? act.rate : 'Too few students', act?.enough ? '%' : undefined)}
         {card('Subscription cancellation', o?.subscriptionCancellationRate, '%')}
       </Row>
       <Row gutter={[16, 16]}>
@@ -51,6 +57,13 @@ function BusinessReports() {
         <Col xs={24} xl={12}>
           <Card title="Most attempted exams">
             <Table size="small" pagination={false} rowKey="_id" dataSource={top ?? []} columns={[{ title: 'Exam', render: (_, r: any) => r.exam?.title }, { title: 'Attempts', dataIndex: 'attempts' }, { title: 'Avg %', dataIndex: 'avgPercentage' }, { title: 'Rating', render: (_, r: any) => r.exam?.ratingAvg ?? '—' }]} />
+          </Card>
+        </Col>
+        <Col xs={24} xl={12}>
+          <Card title="Verified improvement" extra={<RemoteSelect url="/admin/catalog/tree" placeholder="Target exam" value={targetId} onChange={setTargetId} style={{ minWidth: 200 }} />}>
+            {!targetId ? <Typography.Text type="secondary">Choose a target exam. Only students with an unseen, comparable follow-up paper in the range are counted.</Typography.Text>
+              : vi && !vi.enough ? <Typography.Text type="secondary">{vi.comparable} comparable students: too few to show without identifying individuals.</Typography.Text>
+              : <Space size="large"><Statistic title="Improved" value={vi?.improvedRate} suffix="%" /><Statistic title="Students compared" value={vi?.comparable} /><Statistic title="Median gain" value={vi?.medianGain} suffix="pts" /></Space>}
           </Card>
         </Col>
         <Col xs={24}><Card title="Engagement"><SeriesChart data={series ?? []} keys={[{ key: 'activeUsers', label: 'Active students' }, { key: 'attempts', label: 'Tests' }, { key: 'registrations', label: 'Registrations' }]} /></Card></Col>
@@ -132,6 +145,38 @@ function AppUsageReport() {
   );
 }
 
+/**
+ * Product events (F26): in-app interactions from students who opted in. A sample, not a census; money, plans and learning results come
+ * from the Business tab (trusted server records). Student counts below the minimum group size are hidden.
+ */
+function ProductEvents() {
+  const [days, setDays] = useState(30);
+  const { data, isLoading } = useGet<any>('/admin/reports/client-events', { days });
+  return (
+    <Space direction="vertical" size="large" style={{ width: '100%' }}>
+      <Alert type="info" showIcon message="Opt-in sample" description="Only students who switched on product analytics in Privacy are counted, so these numbers describe them, not everyone. Nothing is collected while collection is off." />
+      <Card title="Events by name" loading={isLoading} extra={<Segmented value={days} onChange={(v) => setDays(Number(v))} options={[{ value: 7, label: '7 days' }, { value: 30, label: '30 days' }, { value: 90, label: '90 days' }]} />}>
+        <Typography.Paragraph type="secondary">Collection is {data?.enabled ? 'on' : 'off'}. Consenting students: {data?.consentingStudents ?? 'too few to show'}.</Typography.Paragraph>
+        <Table size="small" rowKey="name" pagination={false} dataSource={data?.events ?? []} columns={[
+          { title: 'Event', dataIndex: 'name' },
+          { title: 'Times', dataIndex: 'events', width: 100 },
+          { title: 'Students', width: 140, render: (_: unknown, r: any) => (r.studentsHidden ? <Tag>hidden (small group)</Tag> : r.students ?? '—') },
+        ]} />
+      </Card>
+      <SettingsForm settingKey="analytics" title="Collection rules">
+        <Row gutter={16}>
+          <Col xs={24} md={6}><Form.Item name="enabled" label="Collect events" valuePropName="checked"><Switch /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="retentionDays" label="Keep for (days)"><InputNumber min={1} max={730} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="maxPropsKeys" label="Most properties per event"><InputNumber min={0} max={20} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="minCohort" label="Smallest group to show"><InputNumber min={2} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={24}><Form.Item name="allowedEvents" label="Allowed event names (anything else is refused)"><Select mode="tags" tokenSeparators={[',', ' ']} /></Form.Item></Col>
+        </Row>
+        <Typography.Text type="secondary">Property names that look personal (email, phone, name, answer, message…) are always refused. Students can switch collection off at any time.</Typography.Text>
+      </SettingsForm>
+    </Space>
+  );
+}
+
 export function ReportsPage() {
-  return <Tabs destroyOnHidden items={[{ key: 'business', label: 'Business', children: <BusinessReports /> }, { key: 'app', label: 'App usage (Firebase)', children: <AppUsageReport /> }]} />;
+  return <Tabs destroyOnHidden items={[{ key: 'business', label: 'Business', children: <BusinessReports /> }, { key: 'app', label: 'App usage (Firebase)', children: <AppUsageReport /> }, { key: 'events', label: 'Product events', children: <ProductEvents /> }]} />;
 }

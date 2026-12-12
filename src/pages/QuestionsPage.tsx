@@ -268,6 +268,11 @@ export function QuestionsPage() {
   const { data: revisions } = useGet<any[]>(revFor ? `/admin/questions/${revFor}/revisions` : null);
   const bulk = useAction((status: string) => post('/admin/questions/bulk-status', { ids: selected, status }), { success: 'Updated', invalidate: ['/admin/questions'] });
   const openQuestion = async (id: string) => setEditing({ q: (await api.get(`/admin/questions/${id}`)).data });
+  // deep link from Question reports: /questions?edit=<id>
+  useEffect(() => {
+    const id = params.get('edit');
+    if (id) openQuestion(id).catch(() => undefined);
+  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (patchF: Record<string, any>) => { setFilters((f) => ({ ...f, ...patchF })); setPage((p) => ({ ...p, page: 1 })); };
   const active = Object.values(filters).filter((v) => v !== undefined && v !== '').length;
 

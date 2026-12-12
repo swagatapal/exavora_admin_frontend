@@ -1,0 +1,13 @@
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 600; font-display: swap; src: url('./fonts/PlusJakartaSans-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 700; font-display: swap; src: url('./fonts/PlusJakartaSans-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: url('./fonts/Inter_18pt-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Inter'; font-weight: 600; font-display: swap; src: url('./fonts/Inter_18pt-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: 'Inter'; font-weight: 500; font-display: swap; src: url('./fonts/Inter_18pt-Medium.ttf') format('truetype'); }
+
+/* Body: Inter with tabular figures (timers, scores, tables). Headings + buttons: Plus Jakarta Sans. */
+body { font-variant-numeric: tabular-nums; }
+h1, h2, h3, h4, h5, h6, .ant-typography h1, .ant-typography h2, .ant-typography h3, .ant-typography h4, .ant-typography h5,
+.ant-btn, .ant-card-head-title, .ant-modal-title, .ant-drawer-title, .ant-statistic-title, .ant-tabs-tab-btn, .ant-segmented-item-label {
+  font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif; font-weight: 600;
+}
+h1, h2, h3, .ant-typography h1, .ant-typography h2, .ant-typography h3 { font-weight: 700; }

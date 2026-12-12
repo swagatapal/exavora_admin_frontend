@@ -65,21 +65,50 @@ function SubscriptionsTab() {
   );
 }
 
+/** Every plan change is kept. Restoring re-applies an old version (price included) as a new one; it never happens automatically. */
+function PlanHistory() {
+  const { data: plans } = useGet<any[]>('/admin/plans');
+  const [planId, setPlanId] = useState<string>();
+  const [target, setTarget] = useState<any>(null);
+  const [reason, setReason] = useState('');
+  const { data } = useGet<any>(planId ? '/admin/plan-versions' : null, { planId, limit: 50 });
+  const rollback = useAction(({ id, versionId, reason }: any) => post(`/admin/plans/${id}/rollback`, { versionId, reason }), { success: 'Plan restored', invalidate: ['/admin/plan-versions', '/admin/plans'] });
+  return (
+    <Space direction="vertical" style={{ width: '100%' }}>
+      <Select style={{ width: 320 }} placeholder="Choose a plan" value={planId} onChange={setPlanId} options={(plans ?? []).map((p) => ({ value: p._id, label: p.name }))} />
+      <Table size="small" rowKey="_id" dataSource={data?.items ?? []} pagination={false} columns={[
+        { title: 'v', dataIndex: 'version', width: 50 }, { title: 'When', render: (_, v: any) => fmtDate(v.createdAt) }, { title: 'By', render: (_, v: any) => v.changedBy?.name ?? '—' },
+        { title: 'Action', dataIndex: 'action' }, { title: 'Price', render: (_, v: any) => `${inr(v.snapshot.priceInr)} / ${v.snapshot.durationDays}d` },
+        { title: 'Features', render: (_, v: any) => (v.snapshot.features ?? []).length }, { title: 'Reason', dataIndex: 'reason' },
+        { title: '', render: (_, v: any) => <Button size="small" onClick={() => { setReason(''); setTarget(v); }}>Restore</Button> },
+      ]} />
+      <Modal open={!!target} title={`Restore version ${target?.version}?`} okText="Restore" okButtonProps={{ disabled: reason.trim().length < 5 }}
+        onOk={() => { rollback.mutate({ id: planId, versionId: target._id, reason }); setTarget(null); }} onCancel={() => setTarget(null)}>
+        <Typography.Paragraph type="secondary">Changes the live price and features for new purchases. Subscriptions already sold keep their term.</Typography.Paragraph>
+        <Input.TextArea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason" />
+      </Modal>
+    </Space>
+  );
+}
+
+const LIMITS: [string, string, string][] = [['tutorMessages', 'AI tutor messages / month', 'AI/mo'], ['revisionBooks', 'Revision books / month', 'Books/mo'], ['dailyChallenges', 'Daily challenges / day', 'Daily']];
+
 export function PlansPage() {
   const { data: flags } = useGet<any[]>('/admin/features');
-  const gated = (flags ?? []).map((f) => ({ value: f.key, label: `${f.name}${f.planGated ? '' : ' (not plan-gated)'}` }));
+  const gated = (flags ?? []).map((f) => ({ value: f.key, label: `${f.name}${f.planGated ? '' : ' (not plan-gated: on for everyone, listing it here changes nothing)'}` }));
   return (
     <Tabs items={[
       {
         key: 'plans', label: 'Plans', children: (
           <ResourcePage cfg={{
-            title: 'Subscription plans', description: 'Plans are lists of feature flags + limits. Changes apply instantly without an app release.',
+            title: 'Subscription plans', description: 'Plans are lists of features + allowances. Changes apply to new purchases at once; students already subscribed keep what they bought until their plan ends. Prices only change when you change them here.',
             listUrl: '/admin/plans', createUrl: '/admin/plans', deleteUrl: (r: any) => `/admin/plans/${r._id}`, deleteLabel: 'Deactivate', drawerWidth: 640,
             columns: [
               { title: 'Plan', render: (_, p: any) => <Space>{p.name}{p.isDefault && <Tag color="blue">default</Tag>}{p.highlight && <Tag color="purple">highlighted</Tag>}</Space> },
-              { title: 'Code', dataIndex: 'code' }, { title: 'Price', render: (_, p: any) => `${inr(p.priceInr)} / ${p.durationDays}d` }, { title: 'Coins', dataIndex: 'coinPrice' },
+              { title: 'Code', dataIndex: 'code' }, { title: 'Price', render: (_, p: any) => (p.isDefault ? 'Free' : `${inr(p.priceInr)} / ${p.durationDays}d`) }, { title: 'Coins', dataIndex: 'coinPrice' },
+              { title: 'Subscribers', dataIndex: 'activeSubscribers', render: (n: number) => n ?? 0 },
               { title: 'Features', render: (_, p: any) => p.features.map((f: string) => <Tag key={f}>{f}</Tag>) },
-              { title: 'Limits', render: (_, p: any) => Object.entries(p.limits ?? {}).map(([k, v]) => `${k}: ${v === -1 ? '∞' : v}`).join(', ') },
+              { title: 'Allowances', render: (_, p: any) => LIMITS.filter(([k]) => p.limits?.[k] !== undefined).map(([k, , short]) => <div key={k}>{short}: {p.limits[k] === -1 ? '∞' : p.limits[k]}</div>) },
               { title: 'Active', dataIndex: 'active', render: yesNo },
             ],
             fields: [
@@ -88,44 +117,55 @@ export function PlansPage() {
               { name: 'priceInr', label: 'Price (₹)', type: 'number', required: true, min: 0 }, { name: 'coinPrice', label: 'Coin price', type: 'number', min: 0 },
               { name: 'durationDays', label: 'Duration (days)', type: 'number', required: true, min: 1 },
               { name: 'features', label: 'Features', type: 'multiselect', options: gated },
-              { name: 'dailyChallenges', label: 'Daily challenges per day (-1 = unlimited)', type: 'number', min: -1 },
+              ...LIMITS.map(([name, label]) => ({ name, label, type: 'number' as const, span: 'half' as const, help: name === LIMITS[0][0] ? 'Allowances for this plan: -1 = unlimited, 0 or more = a cap, empty = use the default setting.' : undefined })),
               { name: 'isDefault', label: 'Default plan for free users', type: 'switch' }, { name: 'highlight', label: 'Highlight', type: 'switch' },
               { name: 'active', label: 'Active', type: 'switch' }, { name: 'order', label: 'Order', type: 'number' },
             ],
-            toForm: (p: any) => ({ ...p, dailyChallenges: p.limits?.dailyChallenges }),
-            toPayload: ({ dailyChallenges, ...v }: any) => ({ ...v, features: v.features ?? [], limits: { dailyChallenges: dailyChallenges ?? -1 } }),
+            toForm: (p: any) => ({ ...p, ...Object.fromEntries(LIMITS.map(([k]) => [k, p.limits?.[k]])) }),
+            // null removes a limit; limits this form does not show are left as they are on the server
+            toPayload: ({ ...v }: any) => {
+              const limits = Object.fromEntries(LIMITS.map(([k]) => [k, v[k] ?? null]));
+              LIMITS.forEach(([k]) => delete v[k]);
+              return { ...v, features: v.features ?? [], limits };
+            },
           }} />
         ),
       },
+      { key: 'history', label: 'Plan history', children: <Card><PlanHistory /></Card> },
       { key: 'subs', label: 'Subscriptions', children: <Card><SubscriptionsTab /></Card> },
     ]} />
   );
 }
 
-type Flag = { _id: string; key: string; name: string; enabled: boolean; planGated: boolean; paidPlans?: { code: string; name: string }[]; activeSubscribers?: number };
+type Flag = { _id: string; key: string; name: string; enabled: boolean; planGated: boolean; rolloutPercent?: number; dependsOn?: string[]; languages?: string[]; targetNodeIds?: string[]; minAppVersion?: string; startsAt?: string; endsAt?: string; paidPlans?: { code: string; name: string }[]; activeSubscribers?: number };
 
 const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 export function FeaturesPage() {
-  const { modal } = App.useApp();
+  const { modal, message } = App.useApp();
+  const { data: flags } = useGet<Flag[]>('/admin/features');
   const { can } = useAuth();
-  const toggle = useAction((f: Flag) => patch(`/admin/features/${f._id}`, { enabled: !f.enabled }), { success: 'Saved', invalidate: ['/admin/features'] });
+  const toggle = useAction((v: { f: Flag; reason?: string }) => patch(`/admin/features/${v.f._id}`, { enabled: !v.f.enabled, ...(v.reason && { reason: v.reason }) }), { success: 'Saved', invalidate: ['/admin/features'] });
 
-  // switching off a feature that paid plans include takes it away from paying students, so confirm first
+  // switching a feature off needs a reason (audit); when paid plans include it, paying students lose it, so say how many
   const flip = (f: Flag) => {
+    if (!f.enabled) return toggle.mutate({ f });
     const plans = (f.paidPlans ?? []).map((p) => p.name);
-    if (!f.enabled || !f.planGated || !plans.length) return toggle.mutate(f);
     const n = f.activeSubscribers ?? 0;
+    let reason = '';
     modal.confirm({
       title: `Switch off "${f.name}" for everyone?`,
       content: (
-        <Space direction="vertical">
-          <Typography.Text>{andList(plans)} subscribers will lose this benefit ({n} active subscriber{n === 1 ? '' : 's'}).</Typography.Text>
-          <Typography.Text type="secondary">To change which plans get it, edit the plan in Subscriptions › Plans instead.</Typography.Text>
+        <Space direction="vertical" style={{ width: '100%' }}>
+          {f.planGated && plans.length > 0 && <Typography.Text>{andList(plans)} subscribers will lose this benefit ({n} active subscriber{n === 1 ? '' : 's'}). Their purchase is kept and the feature returns when you switch it back on.</Typography.Text>}
+          <Input.TextArea rows={2} maxLength={200} placeholder="Why? (required, shown in the audit log)" onChange={(e) => { reason = e.target.value; }} />
         </Space>
       ),
       okText: 'Switch off', okButtonProps: { danger: true }, cancelText: 'Keep it on',
-      onOk: () => toggle.mutateAsync(f),
+      onOk: () => {
+        if (reason.trim().length < 5) { message.error('Please give a reason (at least 5 characters)'); return Promise.reject(); }
+        return toggle.mutateAsync({ f, reason: reason.trim() });
+      },
     });
   };
 
@@ -139,11 +179,13 @@ export function FeaturesPage() {
         {
           title: 'Switched on', render: (_, f) => (
             <Tooltip title={f.enabled ? 'On: available to the students allowed below' : 'Off: nobody can use it, whatever their plan'}>
-              <Switch checked={f.enabled} disabled={!can('features.manage')} loading={toggle.isPending && toggle.variables?._id === f._id} onChange={() => flip(f)} aria-label={`Switch ${f.name}`} />
+              <Switch checked={f.enabled} disabled={!can('features.manage')} loading={toggle.isPending && toggle.variables?.f._id === f._id} onChange={() => flip(f)} aria-label={`Switch ${f.name}`} />
             </Tooltip>
           ),
         },
         { title: 'Who gets it', render: (_, f) => (f.planGated ? (f.paidPlans?.length ? <Space size={[4, 4]} wrap>{f.paidPlans.map((p) => <Tag key={p.code} color="gold">{p.name}</Tag>)}</Space> : <Typography.Text type="secondary">Plans that include it</Typography.Text>) : <Tag color="green">Everyone</Tag>) },
+        { title: 'Rollout', render: (_, f) => ((f.rolloutPercent ?? 100) < 100 ? <Tooltip title="Share of students who get it; each student stays in the same group as the percentage grows"><Tag color="blue">{f.rolloutPercent}%</Tag></Tooltip> : <Typography.Text type="secondary">100%</Typography.Text>) },
+        { title: 'Needs', render: (_, f) => ((f.dependsOn ?? []).length ? <Space size={[4, 4]} wrap>{f.dependsOn!.map((k) => <Tag key={k}>{k}</Tag>)}</Space> : <Typography.Text type="secondary">—</Typography.Text>) },
         { title: 'Paying subscribers', render: (_, f) => (f.planGated && f.paidPlans?.length ? (f.activeSubscribers ?? 0).toLocaleString('en-IN') : '—') },
         { title: 'Category', dataIndex: 'category' },
         { title: 'Description', dataIndex: 'description' },
@@ -154,20 +196,30 @@ export function FeaturesPage() {
         // on/off is changed from the list (with the warning), not from this form
         { name: 'enabled', label: 'Switched on', type: 'switch', hideOnEdit: true, help: 'Off means nobody can use this feature, whatever their plan.' },
         { name: 'planGated', label: 'Only for plans that include it', type: 'switch', help: 'On: students get it only if their plan lists it (Subscriptions › Plans). Off: every student gets it.' },
+        { name: 'rolloutPercent', label: 'Rollout (%)', type: 'number', min: 0, help: 'Gradual release: 0-100 % of students (a fixed group per student). Applied before the plan check. Leave empty for 100 %.' },
+        { name: 'minAppVersion', label: 'Minimum app version', placeholder: '2.1.0', help: 'Older apps, and apps that do not report a version, do not get this feature. Leave empty for all.' },
+        { name: 'languages', label: 'Only for app language', type: 'multiselect', options: [{ value: 'en', label: 'English' }, { value: 'hi', label: 'Hindi' }], help: 'Leave empty for every language.' },
+        { name: 'targetNodeIds', label: 'Only for exam targets', type: 'remoteMulti', remote: { url: '/admin/catalog/tree' }, help: 'Only students who picked one of these as their target. Leave empty for every student. Students with no target do not get it.' },
+        { name: 'startsAt', label: 'Available from', type: 'date', span: 'half' }, { name: 'endsAt', label: 'Available until', type: 'date', span: 'half' },
+        { name: 'dependsOn', label: 'Needs these features on', type: 'multiselect', options: (flags ?? []).map((f) => ({ value: f.key, label: f.name })), help: 'This feature is off for a student while any of these is off. Cycles are rejected.' },
       ],
-      toPayload: ({ key, enabled, ...v }: any, editing) => (editing ? v : { key, enabled, ...v }),
+      toPayload: ({ key, enabled, ...v }: any, editing) => {
+        const w = { ...v, languages: v.languages ?? [], targetNodeIds: v.targetNodeIds ?? [], minAppVersion: v.minAppVersion || null, startsAt: v.startsAt ?? null, endsAt: v.endsAt ?? null };
+        return editing ? w : { key, enabled, ...w };
+      },
     }} />
   );
 }
 
 export function OrdersPage() {
+  const { message } = App.useApp();
   const [filters, setFilters] = useState<Record<string, any>>({});
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<any>(null);
   const [refundFor, setRefundFor] = useState<any>(null);
   const { data, isLoading } = useGet<any>('/admin/orders', { ...filters, page, limit: 20 });
   const reconcile = useAction((id: string) => post(`/admin/orders/${id}/reconcile`), { success: 'Checked with Cashfree', invalidate: ['/admin/orders'] });
-  const refund = useAction((v: { id: string; reason: string }) => post(`/admin/orders/${v.id}/refund`, { reason: v.reason }), { success: 'Refunded', invalidate: ['/admin/orders'] });
+  const refund = useAction((v: { id: string; reason: string }) => post(`/admin/orders/${v.id}/refund`, { reason: v.reason }), { invalidate: ['/admin/orders'] });
   return (
     <Card title={<Typography.Title level={4} style={{ margin: 0 }}>Payments</Typography.Title>}>
       <Space wrap style={{ marginBottom: 16 }}>
@@ -185,7 +237,8 @@ export function OrdersPage() {
             title: '', render: (_, o: any) => (
               <Space>
                 {o.status === 'pending' && <Button size="small" onClick={() => reconcile.mutate(o._id)}>Check status</Button>}
-                {o.status === 'paid' && <Button size="small" danger onClick={() => setRefundFor(o)}>Refund</Button>}
+                {o.status === 'paid' && <Button size="small" danger onClick={() => setRefundFor(o)}>{o.refundRequest ? 'Approve refund' : 'Refund'}</Button>}
+                {o.needsReview && <Tag color="red" title={o.reviewNote}>Needs review</Tag>}
               </Space>
             ),
           },
@@ -198,8 +251,9 @@ export function OrdersPage() {
         }).map(([label, children]) => ({ label, children: String(children ?? '—') }))} />}
       </Drawer>
       <Modal open={!!refundFor} title={`Refund ${refundFor?.orderNo}`} onCancel={() => setRefundFor(null)} footer={null} destroyOnHidden>
-        <Typography.Paragraph>Money goes back via Cashfree, coins return to the wallet, and access is revoked.</Typography.Paragraph>
-        <Form layout="vertical" onFinish={(v) => refund.mutate({ id: refundFor._id, reason: v.reason }, { onSuccess: () => setRefundFor(null) })}>
+        <Typography.Paragraph>Money goes back via Cashfree, coins return to the wallet, and access is revoked. Larger refunds need a second admin: the first admin requests, a different admin approves.</Typography.Paragraph>
+        {refundFor?.refundRequest && <Typography.Paragraph type="warning">Requested: {refundFor.refundRequest.reason}</Typography.Paragraph>}
+        <Form layout="vertical" onFinish={(v) => refund.mutate({ id: refundFor._id, reason: v.reason }, { onSuccess: (r: any) => { message[r?.approvalPending ? 'info' : 'success'](r?.approvalPending ? 'Refund requested. A different admin must approve it before money moves.' : 'Refunded'); setRefundFor(null); } })}>
           <Form.Item name="reason" label="Reason" rules={[{ required: true }]}><Input.TextArea rows={2} /></Form.Item>
           <Button danger type="primary" htmlType="submit" loading={refund.isPending}>Refund</Button>
         </Form>

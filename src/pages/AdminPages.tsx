@@ -1,9 +1,19 @@
-import { Card, Col, Form, Input, InputNumber, List, Row, Select, Space, Switch, Table, Tabs, Tag, Typography, Button } from 'antd';
-import { put, useAction, useGet } from '../api/hooks';
+import { Card, Col, Form, Input, InputNumber, List, Popconfirm, Row, Select, Space, Switch, Table, Tabs, Tag, Typography, Button } from 'antd';
+import { post, put, useAction, useGet } from '../api/hooks';
 import { ResourcePage } from '../components/ResourcePage';
 import { SettingsForm } from '../components/SettingsForm';
 import { fmtDate, StatusTag } from '../components/common';
 import { useEffect, useState } from 'react';
+
+/** Sends the push + inbox message built from the *saved* service-down / version settings. */
+function NotifyButton({ kind, label }: { kind: 'maintenance' | 'update'; label: string }) {
+  const send = useAction(() => post(`/admin/settings/general/notify/${kind}`), { success: 'Notification sent to students' });
+  return (
+    <Popconfirm title="Send this notification to all active students?" description="It uses the last saved text." okText="Send" onConfirm={() => send.mutate(undefined)}>
+      <Button size="small" loading={send.isPending}>{label}</Button>
+    </Popconfirm>
+  );
+}
 
 export function SettingsPage() {
   return (
@@ -13,11 +23,22 @@ export function SettingsPage() {
           <Form.Item name="appName" label="App name"><Input /></Form.Item>
           <Form.Item name="supportEmail" label="Support email"><Input /></Form.Item>
           <Form.Item name="languages" label="Supported exam languages" help="ISO codes, e.g. en, hi, bn, ta"><Select mode="tags" /></Form.Item>
-          <Space>
-            <Form.Item name="minAppVersion" label="Minimum app version (force update)"><Input /></Form.Item>
-            <Form.Item name="latestAppVersion" label="Latest app version"><Input /></Form.Item>
+        </SettingsForm>
+        <div style={{ height: 16 }} />
+        <SettingsForm settingKey="general" title="Service status" extra={<NotifyButton kind="maintenance" label="Notify students: service down" />}>
+          <Form.Item name="maintenance" label="Service down" valuePropName="checked" help="Students see one 'service down' screen and cannot open anything else. Admin panel keeps working."><Switch /></Form.Item>
+          <Form.Item name="maintenanceReason" label="Reason shown to students" help="Required when service is down. Also used as the notification text." rules={[{ max: 500 }]}><Input.TextArea rows={3} maxLength={500} showCount /></Form.Item>
+          <Typography.Paragraph type="secondary">Save first, then use the button above to send the push notification (optional).</Typography.Paragraph>
+        </SettingsForm>
+        <div style={{ height: 16 }} />
+        <SettingsForm settingKey="general" title="App version" extra={<NotifyButton kind="update" label="Notify students: new version" />}>
+          <Space wrap>
+            <Form.Item name="latestAppVersion" label="Latest version" help="Students on older versions see 'update available'." rules={[{ pattern: /^\d+(\.\d+){0,3}$/, message: 'Use 1.2.3' }]}><Input placeholder="1.2.0" /></Form.Item>
+            <Form.Item name="minAppVersion" label="Minimum version (force update)" help="Older versions are blocked until they update." rules={[{ pattern: /^\d+(\.\d+){0,3}$/, message: 'Use 1.2.3' }]}><Input placeholder="1.0.0" /></Form.Item>
           </Space>
-          <Form.Item name="maintenance" label="Maintenance mode" valuePropName="checked"><Switch /></Form.Item>
+          <Form.Item name="updateNotes" label="What's new" rules={[{ max: 500 }]}><Input.TextArea rows={3} maxLength={500} showCount /></Form.Item>
+          <Form.Item name="storeUrlAndroid" label="Play Store link"><Input placeholder="https://play.google.com/store/apps/details?id=…" /></Form.Item>
+          <Form.Item name="storeUrlIos" label="App Store link"><Input placeholder="https://apps.apple.com/app/id…" /></Form.Item>
         </SettingsForm>
       </Col>
       <Col xs={24} xl={12}>
