@@ -91,21 +91,24 @@ function PlanHistory() {
   );
 }
 
+const LIMITS: [string, string, string][] = [['tutorMessages', 'AI tutor messages / month', 'AI/mo'], ['revisionBooks', 'Revision books / month', 'Books/mo'], ['dailyChallenges', 'Daily challenges / day', 'Daily']];
+
 export function PlansPage() {
   const { data: flags } = useGet<any[]>('/admin/features');
-  const gated = (flags ?? []).map((f) => ({ value: f.key, label: `${f.name}${f.planGated ? '' : ' (not plan-gated)'}` }));
+  const gated = (flags ?? []).map((f) => ({ value: f.key, label: `${f.name}${f.planGated ? '' : ' (not plan-gated: on for everyone, listing it here changes nothing)'}` }));
   return (
     <Tabs items={[
       {
         key: 'plans', label: 'Plans', children: (
           <ResourcePage cfg={{
-            title: 'Subscription plans', description: 'Plans are lists of feature flags + limits. Changes apply instantly without an app release.',
+            title: 'Subscription plans', description: 'Plans are lists of features + allowances. Changes apply to new purchases at once; students already subscribed keep what they bought until their plan ends. Prices only change when you change them here.',
             listUrl: '/admin/plans', createUrl: '/admin/plans', deleteUrl: (r: any) => `/admin/plans/${r._id}`, deleteLabel: 'Deactivate', drawerWidth: 640,
             columns: [
               { title: 'Plan', render: (_, p: any) => <Space>{p.name}{p.isDefault && <Tag color="blue">default</Tag>}{p.highlight && <Tag color="purple">highlighted</Tag>}</Space> },
-              { title: 'Code', dataIndex: 'code' }, { title: 'Price', render: (_, p: any) => `${inr(p.priceInr)} / ${p.durationDays}d` }, { title: 'Coins', dataIndex: 'coinPrice' },
+              { title: 'Code', dataIndex: 'code' }, { title: 'Price', render: (_, p: any) => (p.isDefault ? 'Free' : `${inr(p.priceInr)} / ${p.durationDays}d`) }, { title: 'Coins', dataIndex: 'coinPrice' },
+              { title: 'Subscribers', dataIndex: 'activeSubscribers', render: (n: number) => n ?? 0 },
               { title: 'Features', render: (_, p: any) => p.features.map((f: string) => <Tag key={f}>{f}</Tag>) },
-              { title: 'Limits', render: (_, p: any) => Object.entries(p.limits ?? {}).map(([k, v]) => `${k}: ${v === -1 ? '∞' : v}`).join(', ') },
+              { title: 'Allowances', render: (_, p: any) => LIMITS.filter(([k]) => p.limits?.[k] !== undefined).map(([k, , short]) => <div key={k}>{short}: {p.limits[k] === -1 ? '∞' : p.limits[k]}</div>) },
               { title: 'Active', dataIndex: 'active', render: yesNo },
             ],
             fields: [
@@ -114,12 +117,17 @@ export function PlansPage() {
               { name: 'priceInr', label: 'Price (₹)', type: 'number', required: true, min: 0 }, { name: 'coinPrice', label: 'Coin price', type: 'number', min: 0 },
               { name: 'durationDays', label: 'Duration (days)', type: 'number', required: true, min: 1 },
               { name: 'features', label: 'Features', type: 'multiselect', options: gated },
-              { name: 'dailyChallenges', label: 'Daily challenges per day (-1 = unlimited)', type: 'number', min: -1 },
+              ...LIMITS.map(([name, label]) => ({ name, label, type: 'number' as const, span: 'half' as const, help: name === LIMITS[0][0] ? 'Allowances for this plan: -1 = unlimited, 0 or more = a cap, empty = use the default setting.' : undefined })),
               { name: 'isDefault', label: 'Default plan for free users', type: 'switch' }, { name: 'highlight', label: 'Highlight', type: 'switch' },
               { name: 'active', label: 'Active', type: 'switch' }, { name: 'order', label: 'Order', type: 'number' },
             ],
-            toForm: (p: any) => ({ ...p, dailyChallenges: p.limits?.dailyChallenges }),
-            toPayload: ({ dailyChallenges, ...v }: any) => ({ ...v, features: v.features ?? [], limits: { dailyChallenges: dailyChallenges ?? -1 } }),
+            toForm: (p: any) => ({ ...p, ...Object.fromEntries(LIMITS.map(([k]) => [k, p.limits?.[k]])) }),
+            // null removes a limit; limits this form does not show are left as they are on the server
+            toPayload: ({ ...v }: any) => {
+              const limits = Object.fromEntries(LIMITS.map(([k]) => [k, v[k] ?? null]));
+              LIMITS.forEach(([k]) => delete v[k]);
+              return { ...v, features: v.features ?? [], limits };
+            },
           }} />
         ),
       },
