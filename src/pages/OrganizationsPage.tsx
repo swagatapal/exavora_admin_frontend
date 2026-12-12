@@ -13,7 +13,7 @@ export function OrganizationsPage() {
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <ResourcePage cfg={{
         title: 'Coaching organizations',
-        description: 'Groups run by a coaching institute. Turn the "Coaching organizations" feature on first. Seats do not grant a paid plan; billing is not part of this.',
+        description: 'Coaching institutes. Turn the feature on first. Seats do not grant a paid plan.',
         listUrl: '/admin/organizations',
         createLabel: 'New organization',
         columns: [
@@ -26,7 +26,7 @@ export function OrganizationsPage() {
           { name: 'name', label: 'Name', required: true },
           { name: 'seatLimit', label: 'Student seats', type: 'number', required: true },
           { name: 'ownerEmail', label: 'Owner\'s account email', required: true, hideOnEdit: true, help: 'Must already be a student account.' },
-          { name: 'status', label: 'Status', type: 'select', options: [{ value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }] },
+          { name: 'status', label: 'Status', type: 'select', hideOnCreate: true, options: [{ value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }] },
         ],
       }} />
       <SettingsForm settingKey="organizations" title="Organization rules">

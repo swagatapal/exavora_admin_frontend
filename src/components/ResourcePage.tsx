@@ -101,7 +101,7 @@ export function ResourcePage<T extends { _id?: string }>({ cfg }: { cfg: Resourc
         extra={<Button type="primary" loading={save.isPending} onClick={() => form.submit()}>Save</Button>}>
         <Form form={form} layout="vertical" onFinish={(v) => save.mutate(v, { onSuccess: () => setOpen(false) })}>
           {editing && cfg.formHeader?.(editing)}
-          {cfg.fields.filter((f) => !(editing && f.hideOnEdit)).map((f) => <FieldItem key={f.name} f={f} />)}
+          {cfg.fields.filter((f) => !(editing && f.hideOnEdit) && !(!editing && f.hideOnCreate)).map((f) => <FieldItem key={f.name} f={f} />)}
         </Form>
       </Drawer>
     </Card>

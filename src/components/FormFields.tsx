@@ -19,6 +19,7 @@ export interface Field {
   help?: ReactNode;
   placeholder?: string;
   hideOnEdit?: boolean;
+  hideOnCreate?: boolean;
   min?: number;
   span?: 'half';
 }
