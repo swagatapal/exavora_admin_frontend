@@ -142,26 +142,30 @@ type Flag = { _id: string; key: string; name: string; enabled: boolean; planGate
 const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 export function FeaturesPage() {
-  const { modal } = App.useApp();
+  const { modal, message } = App.useApp();
   const { data: flags } = useGet<Flag[]>('/admin/features');
   const { can } = useAuth();
-  const toggle = useAction((f: Flag) => patch(`/admin/features/${f._id}`, { enabled: !f.enabled }), { success: 'Saved', invalidate: ['/admin/features'] });
+  const toggle = useAction((v: { f: Flag; reason?: string }) => patch(`/admin/features/${v.f._id}`, { enabled: !v.f.enabled, ...(v.reason && { reason: v.reason }) }), { success: 'Saved', invalidate: ['/admin/features'] });
 
-  // switching off a feature that paid plans include takes it away from paying students, so confirm first
+  // switching a feature off needs a reason (audit); when paid plans include it, paying students lose it, so say how many
   const flip = (f: Flag) => {
+    if (!f.enabled) return toggle.mutate({ f });
     const plans = (f.paidPlans ?? []).map((p) => p.name);
-    if (!f.enabled || !f.planGated || !plans.length) return toggle.mutate(f);
     const n = f.activeSubscribers ?? 0;
+    let reason = '';
     modal.confirm({
       title: `Switch off "${f.name}" for everyone?`,
       content: (
-        <Space direction="vertical">
-          <Typography.Text>{andList(plans)} subscribers will lose this benefit ({n} active subscriber{n === 1 ? '' : 's'}).</Typography.Text>
-          <Typography.Text type="secondary">To change which plans get it, edit the plan in Subscriptions › Plans instead.</Typography.Text>
+        <Space direction="vertical" style={{ width: '100%' }}>
+          {f.planGated && plans.length > 0 && <Typography.Text>{andList(plans)} subscribers will lose this benefit ({n} active subscriber{n === 1 ? '' : 's'}). Their purchase is kept and the feature returns when you switch it back on.</Typography.Text>}
+          <Input.TextArea rows={2} maxLength={200} placeholder="Why? (required, shown in the audit log)" onChange={(e) => { reason = e.target.value; }} />
         </Space>
       ),
       okText: 'Switch off', okButtonProps: { danger: true }, cancelText: 'Keep it on',
-      onOk: () => toggle.mutateAsync(f),
+      onOk: () => {
+        if (reason.trim().length < 5) { message.error('Please give a reason (at least 5 characters)'); return Promise.reject(); }
+        return toggle.mutateAsync({ f, reason: reason.trim() });
+      },
     });
   };
 
@@ -175,7 +179,7 @@ export function FeaturesPage() {
         {
           title: 'Switched on', render: (_, f) => (
             <Tooltip title={f.enabled ? 'On: available to the students allowed below' : 'Off: nobody can use it, whatever their plan'}>
-              <Switch checked={f.enabled} disabled={!can('features.manage')} loading={toggle.isPending && toggle.variables?._id === f._id} onChange={() => flip(f)} aria-label={`Switch ${f.name}`} />
+              <Switch checked={f.enabled} disabled={!can('features.manage')} loading={toggle.isPending && toggle.variables?.f._id === f._id} onChange={() => flip(f)} aria-label={`Switch ${f.name}`} />
             </Tooltip>
           ),
         },
@@ -208,13 +212,14 @@ export function FeaturesPage() {
 }
 
 export function OrdersPage() {
+  const { message } = App.useApp();
   const [filters, setFilters] = useState<Record<string, any>>({});
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<any>(null);
   const [refundFor, setRefundFor] = useState<any>(null);
   const { data, isLoading } = useGet<any>('/admin/orders', { ...filters, page, limit: 20 });
   const reconcile = useAction((id: string) => post(`/admin/orders/${id}/reconcile`), { success: 'Checked with Cashfree', invalidate: ['/admin/orders'] });
-  const refund = useAction((v: { id: string; reason: string }) => post(`/admin/orders/${v.id}/refund`, { reason: v.reason }), { success: 'Refunded', invalidate: ['/admin/orders'] });
+  const refund = useAction((v: { id: string; reason: string }) => post(`/admin/orders/${v.id}/refund`, { reason: v.reason }), { invalidate: ['/admin/orders'] });
   return (
     <Card title={<Typography.Title level={4} style={{ margin: 0 }}>Payments</Typography.Title>}>
       <Space wrap style={{ marginBottom: 16 }}>
@@ -232,7 +237,8 @@ export function OrdersPage() {
             title: '', render: (_, o: any) => (
               <Space>
                 {o.status === 'pending' && <Button size="small" onClick={() => reconcile.mutate(o._id)}>Check status</Button>}
-                {o.status === 'paid' && <Button size="small" danger onClick={() => setRefundFor(o)}>Refund</Button>}
+                {o.status === 'paid' && <Button size="small" danger onClick={() => setRefundFor(o)}>{o.refundRequest ? 'Approve refund' : 'Refund'}</Button>}
+                {o.needsReview && <Tag color="red" title={o.reviewNote}>Needs review</Tag>}
               </Space>
             ),
           },
@@ -245,8 +251,9 @@ export function OrdersPage() {
         }).map(([label, children]) => ({ label, children: String(children ?? '—') }))} />}
       </Drawer>
       <Modal open={!!refundFor} title={`Refund ${refundFor?.orderNo}`} onCancel={() => setRefundFor(null)} footer={null} destroyOnHidden>
-        <Typography.Paragraph>Money goes back via Cashfree, coins return to the wallet, and access is revoked.</Typography.Paragraph>
-        <Form layout="vertical" onFinish={(v) => refund.mutate({ id: refundFor._id, reason: v.reason }, { onSuccess: () => setRefundFor(null) })}>
+        <Typography.Paragraph>Money goes back via Cashfree, coins return to the wallet, and access is revoked. Larger refunds need a second admin: the first admin requests, a different admin approves.</Typography.Paragraph>
+        {refundFor?.refundRequest && <Typography.Paragraph type="warning">Requested: {refundFor.refundRequest.reason}</Typography.Paragraph>}
+        <Form layout="vertical" onFinish={(v) => refund.mutate({ id: refundFor._id, reason: v.reason }, { onSuccess: (r: any) => { message[r?.approvalPending ? 'info' : 'success'](r?.approvalPending ? 'Refund requested. A different admin must approve it before money moves.' : 'Refunded'); setRefundFor(null); } })}>
           <Form.Item name="reason" label="Reason" rules={[{ required: true }]}><Input.TextArea rows={2} /></Form.Item>
           <Button danger type="primary" htmlType="submit" loading={refund.isPending}>Refund</Button>
         </Form>
