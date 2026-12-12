@@ -548,6 +548,8 @@ function CircleDrawer({ circle, onClose }: { circle: any; onClose: () => void })
           { key: 'p', label: 'Privacy', children: circle.privacy },
           { key: 'g', label: 'Daily goal', children: `${circle.goal?.value} ${circle.goal?.type}` },
           { key: 'd', label: 'Description', children: circle.description || '—' },
+          { key: 'w', label: 'Weekly goal', children: circle.weeklyGoal?.target ? `${circle.weeklyGoal.target} ${circle.weeklyGoal.type}` : '—' },
+          { key: 'b', label: 'Blocked students', children: circle.blocked?.length ?? 0 },
           { key: 'c', label: 'Invite code', children: <Typography.Text code>{circle.inviteCode}</Typography.Text> },
         ]} />
         <Typography.Title level={5} style={{ marginTop: 16 }}>Members</Typography.Title>
@@ -576,7 +578,14 @@ export function CommunityPage() {
   const status = useAction(({ id, s }: { id: string; s: string }) => patch(`/admin/circles/${id}`, { status: s }), { success: 'Circle updated', invalidate: ['/admin/circles'] });
   const resolve = useAction(({ id, s, resolution }: { id: string; s: string; resolution?: string }) => patch(`/admin/circle-reports/${id}`, { status: s, resolution }), { success: 'Report updated', invalidate: ['/admin/circle-reports', '/admin/circles'] });
   const unban = useAction((userId: string) => post(`/admin/circles/unban/${userId}`), { success: 'Student can use circles again', invalidate: ['/admin/circle-reports'] });
+  // act on the reported student and close the report in one step
+  const act = useAction(async ({ r, kind }: { r: any; kind: 'remove' | 'ban' | 'suspend' }) => {
+    if (kind === 'suspend') await patch(`/admin/circles/${r.circleId._id}`, { status: 'suspended' });
+    else await del(`/admin/circles/${r.circleId._id}/members/${r.targetUserId._id}?ban=${kind === 'ban'}`);
+    return patch(`/admin/circle-reports/${r._id}`, { status: 'resolved', resolution: `${kind === 'ban' ? 'Banned from circles' : kind === 'remove' ? 'Removed from the circle' : 'Circle suspended'}${note ? `: ${note}` : ''}` });
+  }, { success: 'Done and report resolved', invalidate: ['/admin/circle-reports', '/admin/circles'] });
   const [note, setNote] = useState('');
+  const [rstatus, setRstatus] = useState('open');
   return (<>
     <Tabs items={[
       {
@@ -601,8 +610,8 @@ export function CommunityPage() {
       {
         key: 'reports', label: 'Reports', children: (
           <ResourcePage cfg={{
-            title: 'Circle reports', listUrl: '/admin/circle-reports', params: { status: 'open' }, fields: [],
-            description: <Input placeholder="Resolution note (optional, saved with your decision)" value={note} onChange={(e) => setNote(e.target.value)} style={{ maxWidth: 420 }} />,
+            title: 'Circle reports', listUrl: '/admin/circle-reports', params: { status: rstatus }, fields: [],
+            description: <Space wrap><Select value={rstatus} onChange={setRstatus} style={{ width: 140 }} options={[{ value: 'open', label: 'Open' }, { value: 'resolved', label: 'Resolved' }, { value: 'dismissed', label: 'Dismissed' }]} /><Input placeholder="Resolution note (optional, saved with your decision)" value={note} onChange={(e) => setNote(e.target.value)} style={{ width: 420 }} /></Space>,
             columns: [
               { title: 'When', render: (_, r: any) => fmtDate(r.createdAt) },
               { title: 'Circle', render: (_, r: any) => <>{r.circleId?.name} <StatusTag s={r.circleId?.status} /></> },
@@ -616,6 +625,11 @@ export function CommunityPage() {
               <Space>
                 {r.status === 'open' && <Button size="small" type="primary" onClick={() => resolve.mutate({ id: r._id, s: 'resolved', resolution: note || undefined })}>Resolve</Button>}
                 {r.status === 'open' && <Button size="small" onClick={() => resolve.mutate({ id: r._id, s: 'dismissed', resolution: note || undefined })}>Dismiss</Button>}
+                {r.status === 'open' && r.targetUserId && !r.targetUserId.circleBanned && <>
+                  <Popconfirm title="Remove this student from the circle and resolve?" onConfirm={() => act.mutate({ r, kind: 'remove' })}><Button size="small">Remove</Button></Popconfirm>
+                  <Popconfirm title="Ban this student from all circles and resolve?" onConfirm={() => act.mutate({ r, kind: 'ban' })}><Button size="small" danger>Ban</Button></Popconfirm>
+                </>}
+                {r.status === 'open' && r.circleId?.status === 'active' && <Popconfirm title="Suspend the whole circle and resolve? Members lose access until restored." onConfirm={() => act.mutate({ r, kind: 'suspend' })}><Button size="small" danger>Suspend circle</Button></Popconfirm>}
                 {r.targetUserId?.circleBanned && <Button size="small" onClick={() => unban.mutate(r.targetUserId._id)}>Unban</Button>}
               </Space>
             ),
