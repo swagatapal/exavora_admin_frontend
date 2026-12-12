@@ -93,8 +93,8 @@ function Bookings() {
       <Table loading={isLoading} rowKey="_id" dataSource={data?.items ?? []} pagination={false}
         columns={[
           { title: 'Session', render: (_: unknown, r: any) => <>{fmtDate(r.startsAt)}<br /><Typography.Text type="secondary">{r.mentorId?.displayName} · {r.studentId?.name}</Typography.Text></> },
-          { title: 'Fee', dataIndex: 'priceInr', render: inr }, { title: 'Status', dataIndex: 'status', render: (s: string) => <StatusTag s={s} /> },
-          { title: 'Refund', dataIndex: 'refundStatus', render: (s: string) => (s === 'none' ? '—' : <Tag color={s === 'due' ? 'orange' : 'green'}>{s}</Tag>) },
+          { title: 'Fee', dataIndex: 'priceInr', render: (v: number, r: any) => <>{inr(v)}{r.paymentRef && <><br /><Typography.Text type="secondary">Paid: {r.paymentRef}</Typography.Text></>}</> }, { title: 'Status', render: (_: unknown, r: any) => <><StatusTag s={r.status} />{r.cancelReason && <><br /><Typography.Text type="secondary">{r.cancelledBy}: {r.cancelReason}</Typography.Text></>}</> },
+          { title: 'Refund', dataIndex: 'refundStatus', render: (s: string) => (!s || s === 'none' ? '—' : <Tag color={s === 'due' ? 'orange' : 'green'}>{s}</Tag>) },
           { title: 'Dispute', render: (_: unknown, r: any) => (r.dispute ? <><Tag>{r.dispute.status}</Tag><br /><Typography.Text type="secondary">{r.dispute.reason}</Typography.Text></> : '—') },
           { title: '', render: (_: unknown, r: any) => (
             <Space direction="vertical" size={4}>
