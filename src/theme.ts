@@ -14,7 +14,7 @@ export function themeConfig(dark: boolean): ThemeConfig {
     token: {
       colorPrimary: brand.indigo, colorSuccess: brand.success, colorError: brand.error, colorWarning: brand.amber, colorInfo: brand.violet,
       colorTextBase: dark ? '#E2E8F0' : brand.midnight, colorBgLayout: dark ? '#0B1120' : brand.cloud,
-      borderRadius: 10, fontFamily: "Inter, Roboto, system-ui, -apple-system, 'Segoe UI', sans-serif",
+      borderRadius: 10, fontFamily: "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif",
     },
     components: { Layout: { siderBg: dark ? '#0F172A' : '#1E1B4B', headerBg: dark ? '#111827' : '#FFFFFF' }, Menu: { darkItemBg: 'transparent' } },
   };
