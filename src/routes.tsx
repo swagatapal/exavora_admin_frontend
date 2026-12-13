@@ -17,6 +17,7 @@ import { CommercePage } from './pages/CommercePage';
 import { PackagesPage, PlansPage, FeaturesPage, OrdersPage, AdsPage } from './pages/MonetisationPages';
 import { WalletPage, CoinsPage, GiftCardsPage, LeaderboardsPage, ReferralsPage, RewardStorePage } from './pages/RewardPages';
 import { StudentsPage } from './pages/StudentsPage';
+import { FeedbackPage } from './pages/FeedbackPage';
 import { NotificationsPage, SupportPage, CmsPage, FlashcardsPage } from './pages/EngagementPages';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage, AdminsPage, AuditPage, MastersPage } from './pages/AdminPages';
@@ -68,6 +69,7 @@ export function AppRoutes() {
         <Route path="students" element={g('students.view', <StudentsPage />)} />
         <Route path="notifications" element={g('notifications.manage', <NotificationsPage />)} />
         <Route path="support" element={g('support.manage', <SupportPage />)} />
+        <Route path="feedback" element={g('support.manage', <FeedbackPage />)} />
         <Route path="reports" element={g('reports.view', <ReportsPage />)} />
         <Route path="cms" element={g('cms.manage', <CmsPage />)} />
         <Route path="settings" element={g('settings.manage', <SettingsPage />)} />

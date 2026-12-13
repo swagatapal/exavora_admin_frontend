@@ -6,7 +6,7 @@ import {
   AppstoreOutlined, CalendarOutlined, DatabaseOutlined, AuditOutlined, BankOutlined, BellOutlined, BookOutlined, CrownOutlined, DashboardOutlined, FileTextOutlined,
   FlagOutlined, GiftOutlined, LogoutOutlined, MenuOutlined, NotificationOutlined, PartitionOutlined, QuestionCircleOutlined,
   SettingOutlined, ShopOutlined, TeamOutlined, TrophyOutlined, UserOutlined, WalletOutlined, BarChartOutlined, CustomerServiceOutlined,
-  ReadOutlined, ShareAltOutlined, SafetyOutlined,
+  ReadOutlined, ShareAltOutlined, SafetyOutlined, StarOutlined,
 } from '@ant-design/icons';
 import { useAuth } from '../auth/AuthContext';
 
@@ -46,6 +46,7 @@ export const NAV = [
   { key: '/students', label: 'Students', icon: <TeamOutlined />, perm: 'students.view' },
   { key: '/notifications', label: 'Notifications', icon: <BellOutlined />, perm: 'notifications.manage' },
   { key: '/support', label: 'Support', icon: <CustomerServiceOutlined />, perm: 'support.manage' },
+  { key: '/feedback', label: 'App feedback', icon: <StarOutlined />, perm: 'support.manage' },
   { key: '/organizations', label: 'Coaching organizations', icon: <TeamOutlined />, perm: 'organizations.manage' },
   { key: '/community', label: 'Study circles', icon: <UsergroupAddOutlined />, perm: 'community.manage' },
   { key: '/reports', label: 'Reports', icon: <BarChartOutlined />, perm: 'reports.view' },
