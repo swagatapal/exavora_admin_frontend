@@ -89,7 +89,7 @@ export function AppLayout() {
             </Space>
           </Dropdown>
         </Layout.Header>
-        <Layout.Content style={{ padding: mobile ? 12 : 24 }}>
+        <Layout.Content style={{ padding: mobile ? 8 : 16 }}>
           <Outlet />
         </Layout.Content>
       </Layout>
