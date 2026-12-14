@@ -11,7 +11,8 @@ const STATUS_COLOR: Record<string, string> = { draft: 'default', reviewed: 'blue
 const DATE_KINDS = [['notification', 'Notification'], ['application_start', 'Applications open'], ['application_end', 'Last date to apply'], ['admit_card', 'Admit card'], ['exam', 'Exam'], ['result', 'Result']];
 const kindLabel = (k: string) => DATE_KINDS.find(([v]) => v === k)?.[1] ?? k;
 const toDay = (v: any) => (v ? dayjs(v) : undefined);
-const toIso = (v: any) => (v ? (v as dayjs.Dayjs).toISOString() : null);
+// day fields reach toPayload as 'YYYY-MM-DD' strings (datesToPayload), list dates as dayjs: dayjs() takes both
+const toIso = (v: any) => (v ? dayjs(v).toISOString() : null);
 
 /**
  * Opportunity radar (F08): official notices entered by hand (no scraping). Draft → reviewed by a second person (sets
