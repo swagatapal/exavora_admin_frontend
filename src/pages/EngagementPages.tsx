@@ -104,7 +104,10 @@ function PagesEditor() {
           <Form form={form} layout="vertical" key={slug + (page?.updatedAt ?? '')} initialValues={page ?? { title: '', content: '' }} onFinish={(v) => save.mutate(v)}>
             <Form.Item name="title" label="Title" rules={[{ required: true }]}><Input /></Form.Item>
             <Form.Item name="content" label="Content (Markdown)"><Input.TextArea rows={18} /></Form.Item>
-            <Button type="primary" htmlType="submit" loading={save.isPending}>Save /{slug}</Button>
+            <Space>
+              <Button type="primary" htmlType="submit" loading={save.isPending}>Save /{slug}</Button>
+              {(slug === 'privacy' || slug === 'terms') && <Button href={slug === 'privacy' ? '/privacy-policy' : '/terms-and-conditions'} target="_blank">View {slug === 'privacy' ? 'privacy policy' : 'terms'}</Button>}
+            </Space>
           </Form>
         </Col>
       </Row>
