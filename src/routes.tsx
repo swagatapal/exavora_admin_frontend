@@ -1,9 +1,12 @@
 import { ReactElement } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Result, Spin } from 'antd';
 import { useAuth } from './auth/AuthContext';
 import { AppLayout } from './layout/AppLayout';
 import { LoginPage } from './pages/LoginPage';
+import { PublicPage } from './pages/PublicPage';
+
+const PUBLIC_PAGES: Record<string, string> = { '/privacy-policy': 'privacy', '/terms-and-conditions': 'terms' };
 import { DashboardPage } from './pages/DashboardPage';
 import { CatalogPage, SubjectsPage } from './pages/CatalogPages';
 import { QuestionsPage } from './pages/QuestionsPage';
@@ -30,6 +33,9 @@ function Guard({ perm, children }: { perm?: string; children: ReactElement }) {
 
 export function AppRoutes() {
   const { user, loading } = useAuth();
+  const { pathname } = useLocation();
+  const publicSlug = PUBLIC_PAGES[pathname.replace(/\/$/, '')];
+  if (publicSlug) return <PublicPage slug={publicSlug} />; // open to everyone, before the login gate
   if (loading) return <Spin fullscreen />;
   if (!user) return <Routes><Route path="*" element={<LoginPage />} /></Routes>;
   const g = (perm: string, el: ReactElement) => <Guard perm={perm}>{el}</Guard>;
