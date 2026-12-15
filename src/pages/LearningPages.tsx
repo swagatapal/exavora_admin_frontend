@@ -808,7 +808,7 @@ function CurrentAffairsAdmin() {
         rowActions: (r: any) => (
           <Space>
             <a href={r.sourceUrl} target="_blank" rel="noreferrer noopener">Source</a>
-            {r.status === 'draft' && <Button size="small" disabled={r.updatedBy?._id === user?._id} onClick={() => review.mutate(r._id)}>Review</Button>}
+            {r.status === 'draft' && <Button size="small" disabled={r.updatedBy?._id === user?._id && !user?.permissions.includes('*')} onClick={() => review.mutate(r._id)}>Review</Button>}
             {r.status === 'reviewed' && <Button size="small" type="primary" onClick={() => publish.mutate(r._id)}>Publish</Button>}
             {r.status === 'published' && <Button size="small" danger onClick={() => { setNote(''); setFixing(r); }}>Correct</Button>}
             {r.status !== 'withdrawn' && <Popconfirm title="Withdraw this story?" onConfirm={() => withdraw.mutate(r._id)}><Button size="small">Withdraw</Button></Popconfirm>}
