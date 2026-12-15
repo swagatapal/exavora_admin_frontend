@@ -58,7 +58,7 @@ export function ExamsPage() {
           const on = filters.status === t.key;
           return (
             <Col key={t.label} xs={12} md={6}>
-              <Card size="small" hoverable onClick={() => set({ status: t.key })} style={{ borderColor: on ? '#1677ff' : undefined, background: on ? 'rgba(22,119,255,0.05)' : undefined }}
+              <Card size="small" hoverable onClick={() => set({ status: t.key })} style={{ borderColor: on ? 'var(--ant-color-primary)' : undefined, background: on ? 'var(--ant-color-primary-bg)' : undefined }}
                 role="button" aria-pressed={on} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && set({ status: t.key })}>
                 <Statistic title={t.key ? t.label : 'All exams'} value={counts[i] ?? '…'} />
               </Card>
@@ -164,7 +164,7 @@ function PreviewDrawer({ id, open, onClose }: { id: string; open: boolean; onClo
             return (
               <Card key={q._id} size="small" style={{ marginBottom: 8 }} title={`Q${i + 1} · ${q.type} · ${q.difficulty}`}>
                 <RichPreview text={t?.text} />
-                {t?.options?.map((o: any) => <div key={o.key} style={{ display: 'flex', gap: 6, color: q.correctOptions.includes(o.key) ? '#16A34A' : undefined, fontWeight: q.correctOptions.includes(o.key) ? 600 : 400 }}>({o.key}) <RichPreview text={o.text} /></div>)}
+                {t?.options?.map((o: any) => <div key={o.key} style={{ display: 'flex', gap: 6, color: q.correctOptions.includes(o.key) ? 'var(--ant-color-success)' : undefined, fontWeight: q.correctOptions.includes(o.key) ? 600 : 400 }}>({o.key}) <RichPreview text={o.text} /></div>)}
                 {q.type === 'numerical' && <Tag color="green">Answer: {q.numericalAnswer?.value} ± {q.numericalAnswer?.tolerance ?? 0}</Tag>}
                 {t?.explanation && <Alert style={{ marginTop: 8 }} type="info" message={<RichPreview text={t.explanation} />} />}
               </Card>

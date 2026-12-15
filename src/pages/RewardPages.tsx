@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { Alert, Avatar, Button, Card, Col, DatePicker, Form, Input, InputNumber, List, Modal, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd';
+import dayjs from 'dayjs';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../api/client';
+import { Alert, Avatar, Button, Card, Col, DatePicker, Form, Input, InputNumber, List, Modal, Popover, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd';
 import { patch, post, useAction, useGet } from '../api/hooks';
 import { ResourcePage } from '../components/ResourcePage';
-import { RemoteSelect } from '../components/FormFields';
+import { RemoteSelect, StudentSelect, studentLabel } from '../components/FormFields';
 import { SettingsForm } from '../components/SettingsForm';
 import { fmtDate, inr, StatusTag, yesNo } from '../components/common';
 
@@ -27,22 +30,34 @@ export function WalletPage() {
   const [page, setPage] = useState(1);
   const [adjustFor, setAdjustFor] = useState<string | null>(null);
   const { data, isLoading } = useGet<any>('/admin/wallet-transactions', { ...filters, page, limit: 25 });
+  const small = { fontSize: 12 };
   return (
-    <Card title={<Typography.Title level={4} style={{ margin: 0 }}>Wallet ledger</Typography.Title>}>
-      <Typography.Paragraph type="secondary">Every coin movement, append-only. Coins cannot be withdrawn, transferred or converted to cash.</Typography.Paragraph>
-      <Space wrap style={{ marginBottom: 16 }}>
-        <RemoteSelect url="/admin/students" labelKey="email" placeholder="Student" style={{ width: 260 }} onChange={(userId) => setFilters({ ...filters, userId })} />
-        <Select placeholder="Type" allowClear style={{ width: 200 }} options={TXN_TYPES.map((v) => ({ value: v, label: v.replace(/_/g, ' ') }))} onChange={(type) => setFilters({ ...filters, type })} />
-        {filters.userId && <Button onClick={() => setAdjustFor(filters.userId)}>Adjust this wallet</Button>}
+    <Card
+      title={<Space direction="vertical" size={0}><Typography.Title level={4} style={{ margin: 0 }}>Wallet ledger</Typography.Title><Typography.Text type="secondary">Every coin movement, append-only. Coins cannot be withdrawn, transferred or converted to cash.</Typography.Text></Space>}
+      extra={filters.userId && <Button onClick={() => setAdjustFor(filters.userId)}>Adjust this wallet</Button>}>
+      <Space wrap style={{ marginBottom: 12 }}>
+        <StudentSelect placeholder="Filter by student" style={{ width: 280 }} value={filters.userId} onChange={(userId) => setFilters({ ...filters, userId })} />
+        <Select placeholder="All types" allowClear style={{ width: 200 }} options={TXN_TYPES.map((v) => ({ value: v, label: v.replace(/_/g, ' ') }))} onChange={(type) => setFilters({ ...filters, type })} />
       </Space>
-      <Table rowKey="_id" loading={isLoading} dataSource={data?.items ?? []} scroll={{ x: true }} pagination={{ current: page, total: data?.total, pageSize: 25, onChange: setPage }}
+      <Table rowKey="_id" size="middle" loading={isLoading} dataSource={data?.items ?? []} scroll={{ x: true }} sticky={{ offsetHeader: 64 }}
+        pagination={{ current: page, total: data?.total, pageSize: 25, onChange: setPage, showSizeChanger: false, showTotal: (t) => `${t.toLocaleString('en-IN')} entries` }}
         columns={[
-          { title: 'Date', render: (_, t: any) => fmtDate(t.createdAt) }, { title: 'Student', render: (_, t: any) => t.userId?.email },
-          { title: 'Type', dataIndex: 'type', render: (v) => <Tag>{v.replace(/_/g, ' ')}</Tag> },
-          { title: 'Coins', dataIndex: 'amount', render: (a) => <Typography.Text type={a > 0 ? 'success' : 'danger'}>{a > 0 ? '+' : ''}{a}</Typography.Text> },
-          { title: 'Balance after', dataIndex: 'balanceAfter' }, { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag s={s} /> },
-          { title: 'Rate', render: (_, t: any) => t.conversion ? `v${t.conversion.version}: ${t.conversion.coins} = ${inr(t.conversion.inr)}` : '—' },
-          { title: 'Reference', render: (_, t: any) => t.note ?? t.referenceId },
+          { title: 'Date', width: 120, render: (_, t: any) => (
+            <div style={{ whiteSpace: 'nowrap', lineHeight: 1.35 }}>{dayjs(t.createdAt).format('DD MMM YYYY')}<br /><Typography.Text type="secondary" style={small}>{dayjs(t.createdAt).format('HH:mm')}</Typography.Text></div>
+          ) },
+          { title: 'Student', render: (_, t: any) => (
+            <div style={{ lineHeight: 1.35, maxWidth: 280 }}>
+              <Typography.Text strong ellipsis style={{ display: 'block' }}>{t.userId?.name || t.userId?.email || '—'}</Typography.Text>
+              {t.userId?.name && <Typography.Text type="secondary" ellipsis={{ tooltip: t.userId.email }} style={{ ...small, display: 'block' }}>{t.userId.email}</Typography.Text>}
+            </div>
+          ) },
+          { title: 'Type', dataIndex: 'type', render: (v) => <Tag className="ex-status" style={{ marginInlineEnd: 0, whiteSpace: 'nowrap' }}>{v.replace(/_/g, ' ')}</Tag> },
+          { title: 'Coins', dataIndex: 'amount', align: 'right', render: (a) => <Typography.Text strong type={a > 0 ? 'success' : 'danger'} style={{ whiteSpace: 'nowrap' }}>{a > 0 ? '+' : ''}{a.toLocaleString('en-IN')}</Typography.Text> },
+          { title: 'Balance', dataIndex: 'balanceAfter', align: 'right', render: (b) => <span style={{ whiteSpace: 'nowrap' }}>{b?.toLocaleString('en-IN') ?? '—'}</span> },
+          { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag s={s} /> },
+          { title: 'Rate', render: (_, t: any) => t.conversion
+            ? <Typography.Text type="secondary" style={{ ...small, whiteSpace: 'nowrap' }}>v{t.conversion.version} · {t.conversion.coins.toLocaleString('en-IN')} = {inr(t.conversion.inr)}</Typography.Text> : '—' },
+          { title: 'Reference', render: (_, t: any) => <Typography.Text ellipsis={{ tooltip: t.note ?? t.referenceId }} style={{ maxWidth: 220, display: 'block' }}>{t.note ?? t.referenceId ?? '—'}</Typography.Text> },
         ]} />
       {adjustFor && <AdjustModal userId={adjustFor} open onClose={() => setAdjustFor(null)} />}
     </Card>
@@ -109,10 +124,60 @@ function CampaignModal({ open, onClose }: { open: boolean; onClose: () => void }
           <Form.Item name="prefix" label="Prefix"><Input maxLength={8} style={{ width: 120 }} /></Form.Item>
         </Space>
         <Form.Item name="expiresAt" label="Expires"><DatePicker showTime /></Form.Item>
-        <Form.Item name="assignedUserIds" label="Restrict to students (optional)"><RemoteSelect url="/admin/students" labelKey="email" multiple /></Form.Item>
+        <Form.Item name="assignedUserIds" label="Restrict to students (optional)"><StudentSelect multiple /></Form.Item>
         <Form.Item name="notify" label="Notify those students" valuePropName="checked"><Switch /></Form.Item>
         <Button type="primary" htmlType="submit" loading={create.isPending}>Create</Button>
       </Form>
+    </Modal>
+  );
+}
+
+/** "N students" with their names on hover (first 10, loaded when opened). */
+function Assignees({ ids }: { ids: string[] }) {
+  const [open, setOpen] = useState(false);
+  const first = ids.slice(0, 10).map(String);
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['gift-assignees', first], enabled: open, staleTime: 60_000,
+    queryFn: () => Promise.all(first.map((id) => api.get(`/admin/students/${id}`).then((r) => studentLabel(r.data.user)).catch(() => `Student …${id.slice(-6)}`))),
+  });
+  const content = isLoading ? 'Loading…' : isError ? 'Could not load names' : (
+    <div style={{ maxWidth: 320 }}>
+      {data?.map((n, i) => <div key={i}>{n}</div>)}
+      {ids.length > first.length && <Typography.Text type="secondary">…and {ids.length - first.length} more</Typography.Text>}
+    </div>
+  );
+  return (
+    <Popover title="Only these students can redeem it" content={content} onOpenChange={setOpen}>
+      <Typography.Text underline style={{ cursor: 'help', textDecorationStyle: 'dotted', whiteSpace: 'nowrap' }}>{ids.length} student{ids.length === 1 ? '' : 's'}</Typography.Text>
+    </Popover>
+  );
+}
+
+/** Send a code to students. Sending restricts the code to them, so warn before a public code turns private. */
+function SendCodeModal({ card, onClose }: { card: any; onClose: () => void }) {
+  const [form] = Form.useForm();
+  const picked: string[] = Form.useWatch('userIds', form) ?? [];
+  const send = useAction((v: any) => post(`/admin/gift-cards/${card._id}/send`, v), { success: 'Sent', invalidate: ['/admin/gift-cards'] });
+  const already: string[] = (card.assignedUserIds ?? []).map(String);
+  const total = new Set([...already, ...picked]).size;
+  return (
+    <Modal open onCancel={onClose} footer={null} title={`Send ${card.code}`} destroyOnHidden>
+      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        {already.length
+          ? <Alert type="info" showIcon message={`Already restricted to ${already.length} student${already.length === 1 ? '' : 's'}`} description="The students you pick are added to them." />
+          : <Alert type="warning" showIcon message="This code is open to anyone" description="Sending restricts it to the students you pick: nobody else will be able to use it any more. To gift coins without changing this code, create a new code instead." />}
+        <Form form={form} layout="vertical" onFinish={(v) => send.mutate(v, { onSuccess: onClose })}>
+          <Form.Item name="userIds" label="Students" rules={[{ required: true, message: 'Pick at least one student' }]}><StudentSelect multiple /></Form.Item>
+          {picked.length > 0 && total > card.maxRedemptions && (
+            <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={`${total} students would share ${card.maxRedemptions} total use${card.maxRedemptions === 1 ? '' : 's'}`}
+              description={`${card.redeemedCount} already used. Students who redeem after the limit see "fully redeemed". Edit the code and raise Max redemptions to at least ${total} first.`} />
+          )}
+          <Space style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Button onClick={onClose}>Cancel</Button>
+            <Button type="primary" htmlType="submit" loading={send.isPending}>Send (in-app + push)</Button>
+          </Space>
+        </Form>
+      </Space>
     </Modal>
   );
 }
@@ -121,7 +186,6 @@ export function GiftCardsPage() {
   const [campaignOpen, setCampaignOpen] = useState(false);
   const [sendFor, setSendFor] = useState<any>(null);
   const { data: campaigns } = useGet<any[]>('/admin/gift-cards/campaigns');
-  const send = useAction((v: any) => post(`/admin/gift-cards/${sendFor._id}/send`, v), { success: 'Sent', invalidate: ['/admin/gift-cards'] });
   return (
     <Tabs items={[
       {
@@ -134,24 +198,26 @@ export function GiftCardsPage() {
                 { title: 'Code', dataIndex: 'code', render: (c) => <Typography.Text copyable code>{c}</Typography.Text> }, { title: 'Campaign', dataIndex: 'campaign' },
                 { title: 'Partner', dataIndex: 'partnerName' }, { title: 'Coins', dataIndex: 'coins' },
                 { title: 'Used', render: (_, g: any) => `${g.redeemedCount} / ${g.maxRedemptions}` }, { title: 'Expires', render: (_, g: any) => fmtDate(g.expiresAt) },
-                { title: 'Restricted', render: (_, g: any) => (g.assignedUserIds?.length ? `${g.assignedUserIds.length} students` : 'Anyone') }, { title: 'Active', dataIndex: 'active', render: yesNo },
+                { title: 'Restricted', render: (_, g: any) => (g.assignedUserIds?.length ? <Assignees ids={g.assignedUserIds} /> : 'Anyone') }, { title: 'Active', dataIndex: 'active', render: yesNo },
               ],
               rowActions: (g: any) => <Button size="small" onClick={() => setSendFor(g)}>Send</Button>,
               fields: [
                 { name: 'code', label: 'Code (blank = random)', hideOnEdit: true }, { name: 'coins', label: 'Coins', type: 'number', required: true, hideOnEdit: true, min: 1 },
                 { name: 'campaign', label: 'Campaign', hideOnEdit: true }, { name: 'partnerName', label: 'Partner', hideOnEdit: true },
-                { name: 'maxRedemptions', label: 'Max redemptions', type: 'number', min: 1 }, { name: 'expiresAt', label: 'Expires', type: 'date' },
+                { name: 'assignedUserIds', label: 'Students (empty = anyone)', type: 'students', hideOnEdit: true, help: 'Only these students can redeem it, once each.' },
+                { name: 'notify', label: 'Send it to these students now (in-app + push)', type: 'switch', hideOnEdit: true },
+                { name: 'maxRedemptions', label: 'Max redemptions', type: 'number', min: 1, help: 'Total uses across everyone. Empty = 1, or the number of students picked.' }, { name: 'expiresAt', label: 'Expires', type: 'date' },
                 { name: 'active', label: 'Active', type: 'switch' },
               ],
-              toPayload: (v, editing) => (editing ? { active: v.active, expiresAt: v.expiresAt, maxRedemptions: v.maxRedemptions } : v),
+              newValues: { notify: true, active: true }, // active mirrors the server default
+              toPayload: (v, editing) => {
+                if (editing) return { active: v.active, expiresAt: v.expiresAt, maxRedemptions: v.maxRedemptions };
+                const n = v.assignedUserIds?.length ?? 0;
+                return { ...v, maxRedemptions: v.maxRedemptions ?? (n || undefined), notify: n ? !!v.notify : undefined };
+              },
             }} />
             <CampaignModal open={campaignOpen} onClose={() => setCampaignOpen(false)} />
-            <Modal open={!!sendFor} onCancel={() => setSendFor(null)} footer={null} title={`Send ${sendFor?.code}`} destroyOnHidden>
-              <Form layout="vertical" onFinish={(v) => send.mutate(v, { onSuccess: () => setSendFor(null) })}>
-                <Form.Item name="userIds" label="Students" rules={[{ required: true }]}><RemoteSelect url="/admin/students" labelKey="email" multiple /></Form.Item>
-                <Button type="primary" htmlType="submit" loading={send.isPending}>Send (in-app + push)</Button>
-              </Form>
-            </Modal>
+            {sendFor && <SendCodeModal card={sendFor} onClose={() => setSendFor(null)} />}
           </>
         ),
       },

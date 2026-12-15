@@ -1,5 +1,5 @@
 import { ReactNode, useState } from 'react';
-import { Button, Card, Drawer, Form, Popconfirm, Space, Table, Typography } from 'antd';
+import { Button, Card, Drawer, Form, Popconfirm, Space, Table, Tooltip, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { useAction, useGet, del, patch, post, put } from '../api/hooks';
@@ -75,13 +75,14 @@ export function ResourcePage<T extends { _id?: string }>({ cfg }: { cfg: Resourc
     ...cfg.columns,
     ...(showActions
       ? [{
-          title: 'Actions', key: 'actions', width: 1, render: (_: unknown, row: T) => (
+          title: 'Actions', key: 'actions', width: 1, fixed: 'right' as const, render: (_: unknown, row: T) => (
             <Space wrap={false}>
-              {cfg.fields.length > 0 && <Button size="small" icon={<EditOutlined />} onClick={() => openForm(row)} aria-label="Edit" />}
+              {cfg.fields.length > 0 && <Tooltip title="Edit" placement="bottom"><Button size="small" icon={<EditOutlined />} onClick={() => openForm(row)} aria-label="Edit" /></Tooltip>}
               {cfg.rowActions?.(row)}
               {cfg.deleteUrl !== undefined && (
-                <Popconfirm title={`${cfg.deleteLabel ?? 'Delete'} this item?`} onConfirm={() => remove.mutate(row)}>
-                  <Button size="small" danger icon={<DeleteOutlined />} aria-label={cfg.deleteLabel ?? 'Delete'} />
+                <Popconfirm title={`${cfg.deleteLabel ?? 'Delete'} this item?`} onConfirm={() => remove.mutate(row)}
+                  okText={cfg.deleteLabel ?? 'Delete'} okButtonProps={{ danger: true }} cancelText="Cancel">
+                  <Tooltip title={cfg.deleteLabel ?? 'Delete'} placement="bottom"><Button size="small" danger icon={<DeleteOutlined />} aria-label={cfg.deleteLabel ?? 'Delete'} /></Tooltip>
                 </Popconfirm>
               )}
             </Space>
@@ -95,10 +96,10 @@ export function ResourcePage<T extends { _id?: string }>({ cfg }: { cfg: Resourc
       title={<Space direction="vertical" size={0}><Typography.Title level={4} style={{ margin: 0 }}>{cfg.title}</Typography.Title>{cfg.description && <Typography.Text type="secondary">{cfg.description}</Typography.Text>}</Space>}
       extra={<Space>{cfg.toolbar}{allowed && cfg.createUrl !== '' && cfg.fields.length > 0 && <Button type="primary" icon={<PlusOutlined />} onClick={() => openForm(null)}>{cfg.createLabel ?? 'Add'}</Button>}</Space>}
     >
-      <Table<T> rowKey={(r: any) => r._id ?? r.key ?? r.code} loading={isLoading} dataSource={rows} columns={columns} scroll={{ x: true }}
-        pagination={paged ? { current: page.page, pageSize: page.limit, total: data.total, showSizeChanger: true, onChange: (p, l) => setPage({ page: p, limit: l }) } : false} />
+      <Table<T> rowKey={(r: any) => r._id ?? r.key ?? r.code} loading={isLoading} dataSource={rows} columns={columns} scroll={{ x: true }} sticky={{ offsetHeader: 64 }}
+        pagination={paged ? { current: page.page, pageSize: page.limit, total: data.total, showSizeChanger: true, showTotal: (t) => `${t.toLocaleString('en-IN')} total`, onChange: (p, l) => setPage({ page: p, limit: l }) } : false} />
       <Drawer title={`${editing ? 'Edit' : 'New'} ${cfg.itemName ?? cfg.title.replace(/s$/, '')}`} width={cfg.drawerWidth ?? 560} open={open} onClose={() => setOpen(false)} destroyOnHidden
-        extra={<Button type="primary" loading={save.isPending} onClick={() => form.submit()}>Save</Button>}>
+        footer={<Space style={{ display: 'flex', justifyContent: 'flex-end' }}><Button onClick={() => setOpen(false)}>Cancel</Button><Button type="primary" loading={save.isPending} onClick={() => form.submit()}>Save</Button></Space>}>
         <Form form={form} layout="vertical" onFinish={(v) => save.mutate(v, { onSuccess: () => setOpen(false) })}>
           {editing && cfg.formHeader?.(editing)}
           {cfg.fields.filter((f) => !(editing && f.hideOnEdit) && !(!editing && f.hideOnCreate)).map((f) => <FieldItem key={f.name} f={f} />)}

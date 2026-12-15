@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Alert, App, Button, Card, Checkbox, Col, Drawer, Form, Input, InputNumber, List, Modal, Row, Select, Space, Statistic, Table, Tabs, Tag, Tooltip, Typography, Upload,
 } from 'antd';
-import { DownloadOutlined, EditOutlined, EyeOutlined, HistoryOutlined, InboxOutlined, MinusCircleOutlined, PlusOutlined, RobotOutlined } from '@ant-design/icons';
+import { CheckCircleFilled, DownloadOutlined, EditOutlined, EyeOutlined, HistoryOutlined, InboxOutlined, MinusCircleOutlined, PlusOutlined, RobotOutlined } from '@ant-design/icons';
 import { api, errorMessage } from '../api/client';
 import { post, patch, useAction, useGet } from '../api/hooks';
 import { ImageInput, RemoteSelect } from '../components/FormFields';
@@ -84,8 +84,13 @@ function QuestionPreview({ values, langs }: { values: any; langs: string[] }) {
             {values?.type === 'numerical'
               ? <Tag color="green">Answer: {values?.numericalAnswer?.value} ± {values?.numericalAnswer?.tolerance ?? 0}</Tag>
               : (t.options ?? []).map((o: any) => (
-                <Card key={o.key} size="small" style={{ borderColor: correct.includes(o.key) ? '#16A34A' : undefined, borderWidth: correct.includes(o.key) ? 2 : 1 }}>
-                  <Space align="start"><b>({o.key})</b><RichPreview text={o.text} />{o.imageUrl && <img src={o.imageUrl} alt="" style={{ height: 60 }} />}</Space>
+                <Card key={o.key} size="small" className={`ex-option${correct.includes(o.key) ? ' ex-option-correct' : ''}`}>
+                  <span className="ex-option-key">({o.key})</span>
+                  <div className="ex-option-body">
+                    <div style={{ flex: 1, minWidth: 0 }}><RichPreview text={o.text} /></div>
+                    {o.imageUrl && <img src={o.imageUrl} alt="" style={{ height: 60 }} />}
+                    {correct.includes(o.key) && <Tag color="success" icon={<CheckCircleFilled />} style={{ marginInlineEnd: 0 }}>Correct</Tag>}
+                  </div>
                 </Card>
               ))}
             {t.explanation && <Alert type="info" message="Explanation" description={<RichPreview text={t.explanation} />} />}
@@ -284,7 +289,7 @@ export function QuestionsPage() {
           const on = filters.status === t.key;
           return (
             <Col key={t.label} xs={12} md={6}>
-              <Card size="small" hoverable onClick={() => set({ status: t.key })} style={{ borderColor: on ? '#1677ff' : undefined, background: on ? 'rgba(22,119,255,0.05)' : undefined }}
+              <Card size="small" hoverable onClick={() => set({ status: t.key })} style={{ borderColor: on ? 'var(--ant-color-primary)' : undefined, background: on ? 'var(--ant-color-primary-bg)' : undefined }}
                 role="button" aria-pressed={on} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && set({ status: t.key })}>
                 <Statistic title={t.label} value={counts[i] ?? '…'} />
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>{t.hint}</Typography.Text>

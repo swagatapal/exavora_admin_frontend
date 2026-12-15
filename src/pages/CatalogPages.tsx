@@ -271,7 +271,7 @@ export function SubjectsPage() {
               return (
                 <List.Item onClick={() => setSelectedId(s._id)} role="button" tabIndex={0} aria-pressed={active}
                   onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setSelectedId(s._id)}
-                  style={{ cursor: 'pointer', padding: '10px 12px', marginBottom: 6, borderRadius: 8, border: `1px solid ${active ? '#1677ff' : 'rgba(5,5,5,0.06)'}`, background: active ? 'rgba(22,119,255,0.06)' : undefined, opacity: s.active ? 1 : 0.6 }}>
+                  style={{ cursor: 'pointer', padding: '10px 12px', marginBottom: 6, borderRadius: 8, border: `1px solid ${active ? 'var(--ant-color-primary)' : 'var(--ant-color-border-secondary)'}`, background: active ? 'var(--ant-color-primary-bg)' : undefined, opacity: s.active ? 1 : 0.6 }}>
                   <List.Item.Meta
                     avatar={<Avatar shape="square" src={s.iconUrl || undefined} icon={!s.iconUrl && <BookOutlined />} />}
                     title={<Space size={6}>{s.name}{!s.active && <Tag>Off</Tag>}</Space>}

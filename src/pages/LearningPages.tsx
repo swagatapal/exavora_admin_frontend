@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
-import { Alert, Button, Col, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Col, Descriptions, Drawer, Dropdown, Form, Input, InputNumber, Modal, Popconfirm, Row, Segmented, Select, Space, Statistic, Switch, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
+import { AimOutlined, CheckCircleOutlined, CheckOutlined, EditOutlined, LinkOutlined, MoreOutlined, QuestionCircleOutlined, SendOutlined, StopOutlined, ToolOutlined } from '@ant-design/icons';
 import { del, patch, post, put, useAction, useGet } from '../api/hooks';
 import { ResourcePage } from '../components/ResourcePage';
 import { RemoteSelect } from '../components/FormFields';
@@ -372,73 +373,51 @@ export function LearningSettingsPage() {
 }
 
 /** Quiz battles: recent battles and the matching/reward rules. */
+/** Current affairs is a content workflow (review, sources, linked questions), so it lives under Content, guarded like its API (questions.manage). */
+export function CurrentAffairsPage() {
+  return (<Space direction="vertical" size="large" style={{ width: '100%' }} className="ex-ca">
+          <CurrentAffairsAdmin />
+          <SettingsForm settingKey="currentAffairs" title="Allowed sources" extra={<Typography.Text type="secondary">Stories cite one of these domains (sub-domains included). Write the story in your own words; never paste a full article.</Typography.Text>}>
+            <Form.Item name="allowedDomains" label="Allowed source domains"><Select mode="tags" tokenSeparators={[',', ' ']} /></Form.Item>
+          </SettingsForm>
+        </Space>);
+}
+
 export function BattlesPage() {
   const { data } = useGet<any>('/admin/battles', { limit: 1 });
   const stat = (s: string) => data?.last7Days?.find((x: any) => x._id === s)?.n ?? 0;
   return (
     <Tabs items={[
       {
-        key: 'affairs', label: 'Current affairs', children: (<Space direction="vertical" size="large" style={{ width: '100%' }}>
-          <CurrentAffairsAdmin />
-          <SettingsForm settingKey="currentAffairs" title="Allowed sources" extra={<Typography.Text type="secondary">Stories cite one of these domains (sub-domains included). Write the story in your own words; never paste a full article.</Typography.Text>}>
-            <Form.Item name="allowedDomains" label="Allowed source domains"><Select mode="tags" tokenSeparators={[',', ' ']} /></Form.Item>
-          </SettingsForm>
-        </Space>),
+        key: 'list', label: 'Battles', children: (<>
+          <Row gutter={16} style={{ marginBottom: 16 }}>
+            <Col xs={12} md={6}><Statistic title="Finished (7 days)" value={stat('finished')} /></Col>
+            <Col xs={12} md={6}><Statistic title="Cancelled (7 days)" value={stat('cancelled')} /></Col>
+            <Col xs={12} md={6}><Statistic title="Live now" value={stat('active') + stat('waiting')} /></Col>
+            <Col xs={12} md={6}><Statistic title="Against the bot (7 days)" value={(data?.last7Days ?? []).reduce((n: number, x: any) => n + x.bot, 0)} /></Col>
+          </Row>
+          <ResourcePage cfg={{
+            title: 'Battles', listUrl: '/admin/battles', fields: [],
+            columns: [
+              { title: 'When', render: (_, b: any) => fmtDate(b.createdAt) },
+              { title: 'Type', render: (_, b: any) => <Tag color={b.kind === 'ranked' ? 'blue' : 'purple'}>{b.kind}</Tag> },
+              { title: 'Status', render: (_, b: any) => <StatusTag s={b.status} /> },
+              { title: 'Players', render: (_, b: any) => b.players.map((p: any, i: number) => <Tag key={i} color={b.winnerIndex === i ? 'gold' : undefined}>{p.name} · {p.rating}{p.bot ? ' (bot)' : ''} · {p.correct ?? 0}✓</Tag>) },
+              { title: 'Result', render: (_, b: any) => (b.status !== 'finished' ? '—' : b.winnerIndex === -1 ? 'Draw' : `${b.players[b.winnerIndex]?.name} won`) },
+            ],
+          }} />
+        </>),
       },
       {
-        key: 'seasons', label: 'Seasons', children: (<Space direction="vertical" size="large" style={{ width: '100%' }}>
-          <SeasonsAdmin />
-          <SettingsForm settingKey="leagues" title="League rules" extra={<Typography.Text type="secondary">Rating = average % on the first attempt of each season paper. Students are unranked until they finish the minimum papers. No rewards are attached.</Typography.Text>}>
+        key: 'settings', label: 'Rules & rewards', children: (
+          <SettingsForm settingKey="battles" title="Battle rules" extra={<Typography.Text type="secondary">Correct answers decide, then fewer wrong, then time. Friend battles are unrated and pay nothing.</Typography.Text>}>
             <Row gutter={16}>
-              <Col xs={12} md={6}><Form.Item name="minPapers" label="Papers to leave provisional"><InputNumber min={1} max={20} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col xs={12} md={6}><Form.Item name="size" label="Standings shown"><InputNumber min={10} max={200} style={{ width: '100%' }} /></Form.Item></Col>
-            </Row>
-            <Form.List name="divisions">
-              {(fields, { add, remove }) => (<>
-                {fields.map((f) => (
-                  <Space key={f.key} align="baseline">
-                    <Form.Item name={[f.name, 'key']} label="Key" rules={[{ required: true }]}><Input style={{ width: 120 }} /></Form.Item>
-                    <Form.Item name={[f.name, 'name']} label="Name" rules={[{ required: true }]}><Input style={{ width: 160 }} /></Form.Item>
-                    <Form.Item name={[f.name, 'minRating']} label="Rating floor (0-100)" rules={[{ required: true }]}><InputNumber min={0} max={100} /></Form.Item>
-                    <Button onClick={() => remove(f.name)}>Remove</Button>
-                  </Space>
-                ))}
-                <Button onClick={() => add({ key: '', name: '', minRating: 0 })}>Add division</Button>
-              </>)}
-            </Form.List>
-          </SettingsForm>
-        </Space>),
-      },
-      {
-        key: 'passport', label: 'Exam passport', children: <PassportAdmin />,
-      },
-      {
-        key: 'offline', label: 'Offline study', children: <OfflineAdmin />,
-      },
-      {
-        key: 'book', label: 'Revision book', children: (
-          <SettingsForm settingKey="revisionBook" title="Revision book rules" extra={<Typography.Text type="secondary">Books are built from the student's own wrong answers on published questions, with the current explanation. No AI text, no PDF. A book is marked outdated when a source question is corrected.</Typography.Text>}>
-            <Row gutter={16}>
-              <Col xs={12} md={4}><Form.Item name="monthlyLimit" label="Books per student per month" tooltip="0 stops every student from making new books"><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col xs={12} md={4}><Form.Item name="maxChaptersFull" label="Chapters, full edition"><InputNumber min={1} max={60} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col xs={12} md={4}><Form.Item name="maxChaptersExamEve" label="Chapters, exam-eve"><InputNumber min={1} max={30} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col xs={12} md={4}><Form.Item name="maxItemsPerChapter" label="Questions per chapter"><InputNumber min={1} max={30} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col xs={12} md={4}><Form.Item name="examEveExplanationChars" label="Exam-eve explanation length"><InputNumber min={60} max={2000} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col xs={12} md={4}><Form.Item name="expiryDays" label="Book lasts (days)"><InputNumber min={1} max={730} style={{ width: '100%' }} /></Form.Item></Col>
-            </Row>
-          </SettingsForm>
-        ),
-      },
-      {
-        key: 'cards', label: 'Achievement cards', children: (
-          <SettingsForm settingKey="achievementCards" title="Achievement card rules" extra={<Typography.Text type="secondary">Cards appear only with enough finished tests. Students share by choice, anonymous by default. The app link is optional and carries only this campaign code.</Typography.Text>}>
-            <Row gutter={16}>
-              <Col xs={24} md={12}><Form.Item name="kinds" label="Card types"><Select mode="multiple" options={[['monthly_improvement', 'Monthly improvement'], ['personal_best', 'Personal best'], ['streak', 'Days-in-a-row (app opens)']].map(([value, label]) => ({ value, label }))} /></Form.Item></Col>
-              <Col xs={12} md={4}><Form.Item name="minTestsPerMonth" label="Tests per month needed"><InputNumber min={2} max={30} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col xs={12} md={4}><Form.Item name="minAttemptsForBest" label="Attempts for a best"><InputNumber min={2} max={20} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col xs={12} md={4}><Form.Item name="minStreak" label="Days in a row needed"><InputNumber min={2} max={365} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col xs={24} md={12}><Form.Item name="appLink" label="App link (https)"><Input /></Form.Item></Col>
-              <Col xs={24} md={12}><Form.Item name="campaignCode" label="Campaign code"><Input /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="questionCount" label="Questions per battle"><InputNumber min={5} max={20} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="secondsPerQuestion" label="Seconds per question"><InputNumber min={10} max={120} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="kFactor" label="Rating K-factor"><InputNumber min={8} max={64} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="botAfterSec" label="Bot joins after (s, 0 = never)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="winCoins" label="Coins per win"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="dailyRewardLimit" label="Rewarded wins per day" help="Keeps battles from rewarding endless play."><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
             </Row>
           </SettingsForm>
         ),
@@ -501,38 +480,62 @@ export function BattlesPage() {
         </Space>),
       },
       {
-        key: 'list', label: 'Battles', children: (<>
-          <Row gutter={16} style={{ marginBottom: 16 }}>
-            <Col xs={12} md={6}><Statistic title="Finished (7 days)" value={stat('finished')} /></Col>
-            <Col xs={12} md={6}><Statistic title="Cancelled (7 days)" value={stat('cancelled')} /></Col>
-            <Col xs={12} md={6}><Statistic title="Live now" value={stat('active') + stat('waiting')} /></Col>
-            <Col xs={12} md={6}><Statistic title="Against the bot (7 days)" value={(data?.last7Days ?? []).reduce((n: number, x: any) => n + x.bot, 0)} /></Col>
-          </Row>
-          <ResourcePage cfg={{
-            title: 'Battles', listUrl: '/admin/battles', fields: [],
-            columns: [
-              { title: 'When', render: (_, b: any) => fmtDate(b.createdAt) },
-              { title: 'Type', render: (_, b: any) => <Tag color={b.kind === 'ranked' ? 'blue' : 'purple'}>{b.kind}</Tag> },
-              { title: 'Status', render: (_, b: any) => <StatusTag s={b.status} /> },
-              { title: 'Players', render: (_, b: any) => b.players.map((p: any, i: number) => <Tag key={i} color={b.winnerIndex === i ? 'gold' : undefined}>{p.name} · {p.rating}{p.bot ? ' (bot)' : ''} · {p.correct ?? 0}✓</Tag>) },
-              { title: 'Result', render: (_, b: any) => (b.status !== 'finished' ? '—' : b.winnerIndex === -1 ? 'Draw' : `${b.players[b.winnerIndex]?.name} won`) },
-            ],
-          }} />
-        </>),
+        key: 'seasons', label: 'Seasons', children: (<Space direction="vertical" size="large" style={{ width: '100%' }}>
+          <SeasonsAdmin />
+          <SettingsForm settingKey="leagues" title="League rules" extra={<Typography.Text type="secondary">Rating = average % on the first attempt of each season paper. Students are unranked until they finish the minimum papers. No rewards are attached.</Typography.Text>}>
+            <Row gutter={16}>
+              <Col xs={12} md={6}><Form.Item name="minPapers" label="Papers to leave provisional"><InputNumber min={1} max={20} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={6}><Form.Item name="size" label="Standings shown"><InputNumber min={10} max={200} style={{ width: '100%' }} /></Form.Item></Col>
+            </Row>
+            <Form.List name="divisions">
+              {(fields, { add, remove }) => (<>
+                {fields.map((f) => (
+                  <Space key={f.key} align="baseline">
+                    <Form.Item name={[f.name, 'key']} label="Key" rules={[{ required: true }]}><Input style={{ width: 120 }} /></Form.Item>
+                    <Form.Item name={[f.name, 'name']} label="Name" rules={[{ required: true }]}><Input style={{ width: 160 }} /></Form.Item>
+                    <Form.Item name={[f.name, 'minRating']} label="Rating floor (0-100)" rules={[{ required: true }]}><InputNumber min={0} max={100} /></Form.Item>
+                    <Button onClick={() => remove(f.name)}>Remove</Button>
+                  </Space>
+                ))}
+                <Button onClick={() => add({ key: '', name: '', minRating: 0 })}>Add division</Button>
+              </>)}
+            </Form.List>
+          </SettingsForm>
+        </Space>),
       },
       {
-        key: 'settings', label: 'Rules & rewards', children: (
-          <SettingsForm settingKey="battles" title="Battle rules" extra={<Typography.Text type="secondary">Correct answers decide, then fewer wrong, then time. Friend battles are unrated and pay nothing.</Typography.Text>}>
+        key: 'cards', label: 'Achievement cards', children: (
+          <SettingsForm settingKey="achievementCards" title="Achievement card rules" extra={<Typography.Text type="secondary">Cards appear only with enough finished tests. Students share by choice, anonymous by default. The app link is optional and carries only this campaign code.</Typography.Text>}>
             <Row gutter={16}>
-              <Col xs={12} md={6}><Form.Item name="questionCount" label="Questions per battle"><InputNumber min={5} max={20} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col xs={12} md={6}><Form.Item name="secondsPerQuestion" label="Seconds per question"><InputNumber min={10} max={120} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col xs={12} md={6}><Form.Item name="kFactor" label="Rating K-factor"><InputNumber min={8} max={64} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col xs={12} md={6}><Form.Item name="botAfterSec" label="Bot joins after (s, 0 = never)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col xs={12} md={6}><Form.Item name="winCoins" label="Coins per win"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col xs={12} md={6}><Form.Item name="dailyRewardLimit" label="Rewarded wins per day" help="Keeps battles from rewarding endless play."><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={24} md={12}><Form.Item name="kinds" label="Card types"><Select mode="multiple" options={[['monthly_improvement', 'Monthly improvement'], ['personal_best', 'Personal best'], ['streak', 'Days-in-a-row (app opens)']].map(([value, label]) => ({ value, label }))} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="minTestsPerMonth" label="Tests per month needed"><InputNumber min={2} max={30} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="minAttemptsForBest" label="Attempts for a best"><InputNumber min={2} max={20} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="minStreak" label="Days in a row needed"><InputNumber min={2} max={365} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={24} md={12}><Form.Item name="appLink" label="App link (https)"><Input /></Form.Item></Col>
+              <Col xs={24} md={12}><Form.Item name="campaignCode" label="Campaign code"><Input /></Form.Item></Col>
             </Row>
           </SettingsForm>
         ),
+      },
+      {
+        key: 'book', label: 'Revision book', children: (
+          <SettingsForm settingKey="revisionBook" title="Revision book rules" extra={<Typography.Text type="secondary">Books are built from the student's own wrong answers on published questions, with the current explanation. No AI text, no PDF. A book is marked outdated when a source question is corrected.</Typography.Text>}>
+            <Row gutter={16}>
+              <Col xs={12} md={4}><Form.Item name="monthlyLimit" label="Books per student per month" tooltip="0 stops every student from making new books"><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="maxChaptersFull" label="Chapters, full edition"><InputNumber min={1} max={60} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="maxChaptersExamEve" label="Chapters, exam-eve"><InputNumber min={1} max={30} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="maxItemsPerChapter" label="Questions per chapter"><InputNumber min={1} max={30} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="examEveExplanationChars" label="Exam-eve explanation length"><InputNumber min={60} max={2000} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={12} md={4}><Form.Item name="expiryDays" label="Book lasts (days)"><InputNumber min={1} max={730} style={{ width: '100%' }} /></Form.Item></Col>
+            </Row>
+          </SettingsForm>
+        ),
+      },
+      {
+        key: 'passport', label: 'Exam passport', children: <PassportAdmin />,
+      },
+      {
+        key: 'offline', label: 'Offline study', children: <OfflineAdmin />,
       },
     ]} />
   );
@@ -788,6 +791,8 @@ const CA_COLOR: Record<string, string> = { draft: 'default', reviewed: 'blue', p
 /** Current affairs (F17) editorial queue: draft → reviewed by another person → published. Live stories change only through a public correction. */
 function CurrentAffairsAdmin() {
   const { user } = useAuth();
+  const { modal } = App.useApp();
+  const [status, setStatus] = useState('all');
   const inv = { invalidate: ['/admin/current-affairs'] };
   const review = useAction((id: string) => post(`/admin/current-affairs/${id}/review`, {}), { success: 'Reviewed', ...inv });
   const publish = useAction((id: string) => post(`/admin/current-affairs/${id}/publish`, {}), { success: 'Published', ...inv });
@@ -795,25 +800,68 @@ function CurrentAffairsAdmin() {
   const correct = useAction(({ id, note }: { id: string; note: string }) => post(`/admin/current-affairs/${id}/correct`, { note }), { success: 'Correction published; linked questions pulled', ...inv });
   const [fixing, setFixing] = useState<any>(null);
   const [note, setNote] = useState('');
+  const confirmWithdraw = (r: any) => modal.confirm({
+    title: `Withdraw "${r.title}"?`, content: 'Students stop seeing it. To bring it back later, edit it: it returns to draft and needs a fresh review before publishing.',
+    okText: 'Withdraw', okButtonProps: { danger: true }, onOk: () => withdraw.mutateAsync(r._id),
+  });
   return (
     <>
       <ResourcePage cfg={{
         title: 'Current affairs stories', itemName: 'story',
         description: 'Facts, background and commentary are kept apart. Link only reviewed, published questions. A second person must review before publishing.',
         listUrl: '/admin/current-affairs', createLabel: 'New story', drawerWidth: 720,
+        params: status === 'all' ? {} : { status },
+        toolbar: <Segmented value={status} onChange={(v) => setStatus(String(v))} options={['all', 'draft', 'reviewed', 'published', 'withdrawn'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }))} />,
         columns: [
-          { title: 'Story', render: (_, r: any) => <Space direction="vertical" size={0}><Typography.Text strong>{r.title}</Typography.Text><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.sourceName} · {dayjs(r.sourcePublishedAt).format('D MMM YYYY')} · {r.questionIds?.length ?? 0} questions</Typography.Text></Space> },
-          { title: 'Status', width: 190, render: (_, r: any) => <Space direction="vertical" size={0}><Tag color={CA_COLOR[r.status]}>{r.status}{r.corrections?.length ? ` · ${r.corrections.length} correction(s)` : ''}</Tag><Typography.Text type="secondary" style={{ fontSize: 12 }}>edited by {r.updatedBy?.name ?? '—'}{r.reviewedBy ? ` · reviewed by ${r.reviewedBy.name}` : ''}</Typography.Text></Space> },
+          { title: 'Story', render: (_, r: any) => {
+            const targets: any[] = r.targetIds ?? [];
+            const q = r.questionIds?.length ?? 0;
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 280 }}>
+                <Typography.Text strong>{r.title}</Typography.Text>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.sourceName}{r.sourcePublishedAt ? ` · ${dayjs(r.sourcePublishedAt).format('D MMM YYYY')}` : ''}</Typography.Text>
+                <Space size={4} wrap>
+                  {r.topic && <Tag style={{ marginInlineEnd: 0 }}>{r.topic}</Tag>}
+                  {targets.slice(0, 2).map((t) => <Tag key={t._id ?? t} icon={<AimOutlined />} style={{ marginInlineEnd: 0 }}>{t.name ?? 'Target'}</Tag>)}
+                  {targets.length > 2 && <Tooltip title={targets.slice(2).map((t) => t.name).join(', ')}><Tag style={{ marginInlineEnd: 0 }}>+{targets.length - 2}</Tag></Tooltip>}
+                  <Tag color={q ? 'processing' : undefined} icon={<QuestionCircleOutlined />} style={{ marginInlineEnd: 0 }}>{q ? `${q} question${q === 1 ? '' : 's'}` : 'Read only'}</Tag>
+                </Space>
+              </div>
+            );
+          } },
+          { title: 'Status', width: 220, render: (_, r: any) => {
+            const fixes: any[] = r.corrections ?? [];
+            return (
+              <div className="ex-meta">
+                <Space size={6} wrap>
+                  <Tag className="ex-status" color={CA_COLOR[r.status]} style={{ marginInlineEnd: 0 }}>{r.status}</Tag>
+                  {fixes.length > 0 && <Tooltip title={`Latest: ${fixes[fixes.length - 1]?.note ?? '—'}`}><Tag color="warning" style={{ marginInlineEnd: 0 }}>{fixes.length} correction{fixes.length === 1 ? '' : 's'}</Tag></Tooltip>}
+                </Space>
+                {r.updatedBy?.name && <span><EditOutlined />Edited by {r.updatedBy.name}</span>}
+                {r.reviewedBy?.name && <span><CheckCircleOutlined />Reviewed by {r.reviewedBy.name}</span>}
+              </div>
+            );
+          } },
         ],
-        rowActions: (r: any) => (
-          <Space>
-            <a href={r.sourceUrl} target="_blank" rel="noreferrer noopener">Source</a>
-            {r.status === 'draft' && <Button size="small" disabled={r.updatedBy?._id === user?._id && !user?.permissions.includes('*')} onClick={() => review.mutate(r._id)}>Review</Button>}
-            {r.status === 'reviewed' && <Button size="small" type="primary" onClick={() => publish.mutate(r._id)}>Publish</Button>}
-            {r.status === 'published' && <Button size="small" danger onClick={() => { setNote(''); setFixing(r); }}>Correct</Button>}
-            {r.status !== 'withdrawn' && <Popconfirm title="Withdraw this story?" onConfirm={() => withdraw.mutate(r._id)}><Button size="small">Withdraw</Button></Popconfirm>}
-          </Space>
-        ),
+        rowActions: (r: any) => {
+          const own = r.updatedBy?._id === user?._id && !user?.permissions.includes('*');
+          const more = [
+            ...(r.status === 'published' ? [{ key: 'correct', icon: <ToolOutlined />, label: 'Publish a correction', onClick: () => { setNote(''); setFixing(r); } }] : []),
+            ...(r.status !== 'withdrawn' ? [{ key: 'withdraw', icon: <StopOutlined />, label: 'Withdraw', danger: true, onClick: () => confirmWithdraw(r) }] : []),
+          ];
+          return (
+            <Space>
+              <Tooltip title="Open source" placement="bottom"><Button size="small" icon={<LinkOutlined />} href={r.sourceUrl} target="_blank" rel="noreferrer noopener" aria-label="Open source" /></Tooltip>
+              {r.status === 'draft' && <Button size="small" icon={<CheckOutlined />} disabled={own} title={own ? 'Another person must review your edit' : undefined} onClick={() => review.mutate(r._id)}>Review</Button>}
+              {r.status === 'reviewed' && <Button size="small" type="primary" icon={<SendOutlined />} onClick={() => publish.mutate(r._id)}>Publish</Button>}
+              {more.length > 0 && (
+                <Dropdown trigger={['click']} menu={{ items: more }}>
+                  <Tooltip title="More actions" placement="bottom"><Button size="small" icon={<MoreOutlined />} aria-label="More actions" /></Tooltip>
+                </Dropdown>
+              )}
+            </Space>
+          );
+        },
         toForm: (r: any) => ({ ...r, targetIds: (r.targetIds ?? []).map((t: any) => t._id ?? t), questionIds: (r.questionIds ?? []).map(String), sourcePublishedAt: r.sourcePublishedAt ? dayjs(r.sourcePublishedAt) : undefined }),
         toPayload: (v: any) => ({
           title: v.title, facts: v.facts, background: v.background || undefined, commentary: v.commentary || undefined, titleHi: v.titleHi || undefined, factsHi: v.factsHi || undefined,
