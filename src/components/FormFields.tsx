@@ -1,12 +1,13 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Button, DatePicker, Form, Input, InputNumber, Select, Space, Switch, Upload, App, Image } from 'antd';
 import { MinusCircleOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { api, errorMessage } from '../api/client';
+import { useQuery } from '@tanstack/react-query';
 import { useGet } from '../api/hooks';
 
 export type FieldType =
-  | 'text' | 'textarea' | 'number' | 'switch' | 'select' | 'multiselect' | 'tags' | 'date' | 'day' | 'remote' | 'remoteMulti' | 'questions' | 'image' | 'list' | 'password';
+  | 'text' | 'textarea' | 'number' | 'switch' | 'select' | 'multiselect' | 'tags' | 'date' | 'day' | 'remote' | 'remoteMulti' | 'students' | 'questions' | 'image' | 'list' | 'password';
 
 export interface Field {
   name: string;
@@ -40,9 +41,25 @@ function toOptions(data: any, labelKey = 'name', valueKey = '_id'): { label: str
 
 export function RemoteSelect({ url, labelKey, valueKey, params, multiple, ...rest }: { url: string; labelKey?: string; valueKey?: string; params?: Record<string, unknown>; multiple?: boolean; value?: any; onChange?: (v: any) => void; placeholder?: string; allowClear?: boolean; style?: React.CSSProperties }) {
   const { data, isLoading } = useGet(url, params ?? { limit: 200 });
+  const options = toOptions(data, labelKey, valueKey);
+  // A saved value can be missing from the list (unpublished, or past the 200 limit): look it up so we show its name, not its id.
+  const ids: unknown[] = multiple ? rest.value ?? [] : rest.value ? [rest.value] : [];
+  const missing = data ? ids.filter((id): id is string => typeof id === 'string' && !options.some((o) => o.value === id)) : [];
+  const { data: found } = useQuery({
+    queryKey: [url, 'lookup', missing],
+    enabled: missing.length > 0,
+    queryFn: () => Promise.all(missing.map((id) => api.get(`${url.split('?')[0]}/${id}`).then((r) => r.data).catch(() => null))),
+  });
+  const extra = found ? missing.map((id, i) => {
+    const r = found[i];
+    if (!r || typeof r !== 'object') return { value: id, label: `Unavailable (…${id.slice(-6)})` };
+    const name = r[labelKey ?? 'name'] ?? r.title ?? r.name ?? r.code ?? id;
+    const off = params?.status && r.status && r.status !== params.status ? ` (${r.status})` : '';
+    return { value: id, label: `${name}${off}` };
+  }) : [];
   return (
     <Select showSearch optionFilterProp="label" loading={isLoading} mode={multiple ? 'multiple' : undefined} allowClear
-      options={toOptions(data, labelKey, valueKey)} {...rest} />
+      options={[...options, ...extra]} {...rest} />
   );
 }
 
@@ -59,6 +76,36 @@ export function QuestionSelect({ value = [], onChange }: { value?: string[]; onC
   useEffect(() => { search(''); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const all = [...opts, ...value.filter((v) => !opts.some((o) => o.value === v)).map((v) => ({ value: v, label: names[v] ?? `Question …${v.slice(-6)}` }))];
   return <Select mode="multiple" showSearch filterOption={false} onSearch={search} options={all} value={value} onChange={onChange} placeholder="Search published questions by text" />;
+}
+
+export const studentLabel = (s: any) => (s.name ? `${s.name} · ${s.email ?? s.phone ?? ''}` : s.email ?? s.phone ?? String(s._id));
+
+/** Pick students by searching the server (name, email or phone), so any student can be found, not only the newest 200. */
+export function StudentSelect({ value, onChange, multiple, placeholder, style }: { value?: any; onChange?: (v: any) => void; multiple?: boolean; placeholder?: string; style?: React.CSSProperties }) {
+  const [opts, setOpts] = useState<{ label: string; value: string }[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const seq = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const search = async (q: string) => {
+    const n = ++seq.current;
+    setBusy(true);
+    try {
+      const { data } = await api.get('/admin/students', { params: { search: q.trim() || undefined, limit: 20 } });
+      if (n !== seq.current) return; // a newer search has started: drop this stale result
+      const list = (data.items ?? []).map((x: any) => ({ value: String(x._id), label: studentLabel(x) }));
+      setOpts(list);
+      setNames((m) => ({ ...m, ...Object.fromEntries(list.map((o: any) => [o.value, o.label])) }));
+    } catch { /* keep the previous options */ } finally { if (n === seq.current) setBusy(false); }
+  };
+  useEffect(() => { search(''); return () => clearTimeout(timer.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const picked: string[] = multiple ? value ?? [] : value ? [value] : [];
+  const all = [...opts, ...picked.filter((v) => !opts.some((o) => o.value === v)).map((v) => ({ value: v, label: names[v] ?? `Student …${String(v).slice(-6)}` }))];
+  return (
+    <Select mode={multiple ? 'multiple' : undefined} showSearch filterOption={false} allowClear loading={busy} options={all} value={value} onChange={onChange} style={style}
+      placeholder={placeholder ?? 'Search by name, email or phone'} notFoundContent={busy ? 'Searching…' : 'No students match'}
+      onSearch={(q) => { clearTimeout(timer.current); timer.current = setTimeout(() => search(q), 250); }} />
+  );
 }
 
 export function ImageInput({ value, onChange }: { value?: string; onChange?: (v: string) => void }) {
@@ -101,6 +148,7 @@ function control(f: Field) {
     case 'day': return <DatePicker style={{ width: '100%' }} placeholder={f.placeholder} />;
     case 'remote': return <RemoteSelect {...f.remote!} placeholder={f.placeholder} />;
     case 'remoteMulti': return <RemoteSelect {...f.remote!} multiple placeholder={f.placeholder} />;
+    case 'students': return <StudentSelect multiple placeholder={f.placeholder} />;
     case 'questions': return <QuestionSelect />;
     case 'image': return <ImageInput />;
     default: return <Input placeholder={f.placeholder} />;

@@ -1,0 +1,102 @@
+/* Global admin styling that antd tokens can't express. Colours mirror theme.ts. */
+:root {
+  --ex-shadow-sm: 0 1px 2px rgba(15, 23, 42, .04), 0 1px 3px rgba(15, 23, 42, .06);
+  --ex-shadow-md: 0 8px 24px -6px rgba(15, 23, 42, .12), 0 2px 6px rgba(15, 23, 42, .05);
+  --ex-ease: cubic-bezier(.2, .8, .2, 1);
+  --ex-focus: #4F46E5;
+}
+body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+/* Keyboard focus: visible ring on links and custom clickable elements (antd controls draw their own). */
+a:focus-visible, [role='button']:focus-visible, .ant-menu-item:focus-visible, .ant-card-hoverable:focus-visible { outline: 2px solid var(--ex-focus); outline-offset: 2px; }
+
+/* ---------- Shell ---------- */
+.ex-sider { border-inline-end: 1px solid var(--ex-line); }
+.ex-sider .ant-layout-sider-children, .ex-drawer-nav { display: flex; flex-direction: column; height: 100%; }
+.ex-nav { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 16px; scrollbar-width: thin; }
+.ex-nav .ant-menu-root { border-inline-end: 0 !important; }
+.ex-nav .ant-menu-item-group-title { text-transform: uppercase; letter-spacing: .08em; font-weight: 600; padding-top: 16px; }
+.ex-nav .ant-menu-item-selected { font-weight: 600; }
+.ex-nav .ant-menu-item-divider { margin: 8px 16px; }
+
+.ex-logo { display: flex; align-items: center; gap: 10px; height: 64px; padding: 0 20px; flex: none; overflow: hidden; white-space: nowrap; }
+.ex-logo-mark { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-size: 16px;
+  background: linear-gradient(135deg, #14B8A6, #4F46E5); box-shadow: 0 6px 16px rgba(79, 70, 229, .32); }
+.ex-logo b { display: block; font: 700 16px/1.2 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: -.01em; }
+.ex-logo small { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; opacity: .6; }
+.ex-sider.ant-layout-sider-collapsed .ex-logo { padding: 0 19px; }
+
+.ex-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; backdrop-filter: saturate(180%) blur(10px); -webkit-backdrop-filter: saturate(180%) blur(10px); }
+.ex-header .ant-breadcrumb { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ex-header .ant-breadcrumb ol { flex-wrap: nowrap; }
+.ex-user { display: flex; align-items: center; gap: 10px; padding: 4px 8px 4px 4px; border-radius: 999px; cursor: pointer; transition: background .15s; }
+.ex-user:hover { background: var(--ex-hover); }
+.ex-avatar { background: linear-gradient(135deg, #7C3AED, #4F46E5) !important; font-weight: 600; }
+
+.ex-content { padding: 24px; max-width: 1600px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.ex-page { animation: ex-in .2s var(--ex-ease) both; }
+@media (max-width: 991px) { .ex-content { padding: 12px; } .ex-header { padding-inline: 12px !important; } }
+
+/* ---------- Surfaces ---------- */
+.ant-card:not(.ant-card-type-inner):not(.ant-card-small) { box-shadow: var(--ex-shadow-sm); }
+.ant-card-hoverable { transition: box-shadow .2s var(--ex-ease), transform .2s var(--ex-ease), border-color .2s; }
+.ant-card-hoverable:hover { box-shadow: var(--ex-shadow-md); transform: translateY(-1px); }
+.ant-card .ant-card-head { padding-block: 14px; }
+.ant-card .ant-card-head-wrapper { flex-wrap: wrap; gap: 8px 16px; }
+.ant-card .ant-card-head-title { white-space: normal !important; overflow: visible; min-width: min(100%, 240px); }
+
+/* Tables: quieter uppercase headers, numbers align. */
+.ant-table-thead > tr > th { font-size: 12px; font-weight: 600 !important; letter-spacing: .04em; text-transform: uppercase; overflow-wrap: normal !important; word-break: normal; }
+.ant-table-wrapper .ant-table-pagination { margin-bottom: 0; }
+
+/* Help text under a field: keep a gap before the next field's label. */
+.ant-form-item.ant-form-item-with-help { margin-bottom: 14px; }
+
+/* Pills for tags, capitalised status text. */
+.ant-tag { border-radius: 999px; font-weight: 500; padding-inline: 10px; }
+.ex-status { text-transform: capitalize; }
+
+/* Markdown previews: no stray paragraph margins, so "(A)" and its option text share one line. */
+.rich-preview { min-width: 0; line-height: 1.6; }
+.rich-preview > :first-child { margin-top: 0; }
+.rich-preview > :last-child { margin-bottom: 0; }
+.rich-preview p { margin: 0 0 .6em; }
+.rich-preview img { max-width: 100%; }
+
+/* Question preview option rows */
+.ex-option .ant-card-body { display: flex; align-items: flex-start; gap: 12px; }
+.ex-option-key { flex: none; font-weight: 600; line-height: 1.6; color: var(--ant-color-text-secondary); }
+.ex-option-body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; }
+.ex-option-correct { border-color: var(--ant-color-success) !important; border-width: 2px !important; }
+.ex-option-correct .ex-option-key { color: var(--ant-color-success); }
+
+.ant-drawer-header-title .ant-drawer-title { font-size: 17px; }
+.ant-modal .ant-modal-title { font-size: 17px; }
+
+/* ---------- Exam opportunities ---------- */
+.ex-opps .ant-table-tbody > tr > td, .ex-ca .ant-table-tbody > tr > td { vertical-align: top; }
+.ex-dates { display: grid; grid-template-columns: max-content 1fr; column-gap: 14px; row-gap: 4px; margin: 0; font-size: 12.5px; line-height: 20px; }
+.ex-dates dt { color: var(--ant-color-text-secondary); }
+.ex-dates dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ex-dates .ex-time { margin-inline-start: 6px; color: var(--ant-color-text-tertiary); }
+.ex-dates .past { opacity: .5; }
+.ex-dates dt.next, .ex-dates dd.next { color: var(--ant-color-primary); font-weight: 600; }
+.ex-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; font-size: 12px; color: var(--ant-color-text-secondary); white-space: nowrap; }
+.ex-meta > span .anticon { margin-inline-end: 6px; }
+
+/* ---------- Dashboard ---------- */
+.ex-stat .ant-card-body { display: flex; align-items: center; gap: 16px; }
+.ex-stat-icon { flex: none; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; }
+.ex-stat .ant-statistic-title { margin-bottom: 2px; font-family: Inter, system-ui, sans-serif; font-weight: 500; }
+.ex-stat-go { margin-inline-start: auto; opacity: .45; transition: opacity .15s, transform .15s; }
+.ex-stat.ant-card-hoverable:hover .ex-stat-go { opacity: 1; transform: translateX(2px); }
+@media (max-width: 575px) {
+  .ex-stat .ant-card-body { padding: 14px; gap: 12px; }
+  .ex-stat-icon { width: 40px; height: 40px; border-radius: 12px; font-size: 18px; }
+}
+
+@keyframes ex-in { from { opacity: 0; transform: translateY(6px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

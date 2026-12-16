@@ -24,11 +24,11 @@ import { FeedbackPage } from './pages/FeedbackPage';
 import { NotificationsPage, SupportPage, CmsPage, FlashcardsPage } from './pages/EngagementPages';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage, AdminsPage, AuditPage, MastersPage } from './pages/AdminPages';
-import { LearningSettingsPage, BattlesPage, CommunityPage, PassportPage } from './pages/LearningPages';
+import { LearningSettingsPage, BattlesPage, CommunityPage, PassportPage, CurrentAffairsPage } from './pages/LearningPages';
 
 function Guard({ perm, children }: { perm?: string; children: ReactElement }) {
   const { can } = useAuth();
-  return !perm || can(perm) ? children : <Result status="403" title="No access" subTitle="Your role does not include this section." />;
+  return !perm || can(perm) ? children : <Result status="403" title="You don't have access to this page" subTitle="Your admin role does not include this section. Ask a super admin if you need it." />;
 }
 
 export function AppRoutes() {
@@ -56,6 +56,7 @@ export function AppRoutes() {
         <Route path="experiments" element={g('features.manage', <ExperimentsPage />)} />
         <Route path="opportunities" element={g('exams.manage', <OpportunitiesPage />)} />
         <Route path="passport" element={g('exams.manage', <PassportPage />)} />
+        <Route path="current-affairs" element={g('questions.manage', <CurrentAffairsPage />)} />
         <Route path="battles" element={g('leaderboards.manage', <BattlesPage />)} />
         <Route path="organizations" element={g('organizations.manage', <OrganizationsPage />)} />
         <Route path="community" element={g('community.manage', <CommunityPage />)} />
@@ -82,7 +83,7 @@ export function AppRoutes() {
         <Route path="masters" element={g('settings.manage', <MastersPage />)} />
         <Route path="admins" element={g('admins.manage', <AdminsPage />)} />
         <Route path="audit" element={g('admins.manage', <AuditPage />)} />
-        <Route path="*" element={<Result status="404" title="Page not found" />} />
+        <Route path="*" element={<Result status="404" title="Page not found" subTitle="This address does not match any page in the admin console. Use the sidebar to find what you need." />} />
       </Route>
     </Routes>
   );

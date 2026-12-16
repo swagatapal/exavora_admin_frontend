@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Button, Col, Form, Input, Modal, Row, Segmented, Select, Space, Tag, Typography } from 'antd';
+import { Button, Col, Form, Input, Modal, Row, Segmented, Select, Space, Tag, Tooltip, Typography } from 'antd';
+import { AimOutlined, CheckCircleOutlined, CheckOutlined, EditOutlined, EnvironmentOutlined, LinkOutlined, SafetyCertificateOutlined, SendOutlined, StopOutlined, TeamOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { ResourcePage } from '../components/ResourcePage';
+import { NoticesImport } from '../components/SectionImports';
 import { fmtDate } from '../components/common';
 import { post, useAction, useGet } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
@@ -13,6 +15,30 @@ const kindLabel = (k: string) => DATE_KINDS.find(([v]) => v === k)?.[1] ?? k;
 const toDay = (v: any) => (v ? dayjs(v) : undefined);
 // day fields reach toPayload as 'YYYY-MM-DD' strings (datesToPayload), list dates as dayjs: dayjs() takes both
 const toIso = (v: any) => (v ? dayjs(v).toISOString() : null);
+
+/** Label/date grid; past dates fade, the next upcoming one is highlighted with a countdown. */
+function KeyDates({ dates }: { dates?: any[] }) {
+  const list = (dates ?? []).filter((d) => d.kind !== 'notification');
+  if (!list.length) return <Typography.Text type="secondary">No dates yet</Typography.Text>;
+  const now = dayjs();
+  const next = list.filter((d) => d.at && dayjs(d.at).isAfter(now)).sort((a, b) => dayjs(a.at).valueOf() - dayjs(b.at).valueOf())[0];
+  const days = next ? dayjs(next.at).startOf('day').diff(now.startOf('day'), 'day') : 0;
+  return (
+    <dl className="ex-dates">
+      {list.map((d, i) => {
+        const cls = d === next ? 'next' : d.at && dayjs(d.at).isBefore(now) ? 'past' : undefined;
+        return [
+          <dt key={`t${i}`} className={cls}>{kindLabel(d.kind)}</dt>,
+          <dd key={`d${i}`} className={cls}>
+            {d.at ? <>{dayjs(d.at).format('DD MMM YYYY')}<span className="ex-time">{dayjs(d.at).format('HH:mm')}</span></> : <i>To be announced</i>}
+            {d.tentative && <Tag variant="filled" style={{ marginInline: '6px 0', fontSize: 11, lineHeight: '18px' }}>tentative</Tag>}
+            {d === next && <Tag color="processing" variant="filled" style={{ marginInline: '6px 0', fontSize: 11, lineHeight: '18px' }}>{days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`}</Tag>}
+          </dd>,
+        ];
+      })}
+    </dl>
+  );
+}
 
 /**
  * Opportunity radar (F08): official notices entered by hand (no scraping). Draft → reviewed by a second person (sets
@@ -31,7 +57,7 @@ export function OpportunitiesPage() {
   const cancel = useAction(({ id, note }: { id: string; note: string }) => post(`/admin/opportunities/${id}/cancel`, { note }), { success: 'Cancelled; followers notified', ...inv });
 
   return (
-    <Space direction="vertical" size="large" style={{ width: '100%' }}>
+    <Space direction="vertical" size="large" style={{ width: '100%' }} className="ex-opps">
       <ResourcePage cfg={{
         title: 'Exam opportunities',
         itemName: 'notice',
@@ -42,18 +68,37 @@ export function OpportunitiesPage() {
         params: status === 'all' ? {} : { status },
         createLabel: 'New notice',
         drawerWidth: 760,
-        toolbar: <Segmented value={status} onChange={(v) => setStatus(String(v))} options={['all', 'draft', 'reviewed', 'published', 'cancelled'].map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }))} />,
+        toolbar: <Space wrap><Segmented value={status} onChange={(v) => setStatus(String(v))} options={['all', 'draft', 'reviewed', 'published', 'cancelled'].map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }))} /><NoticesImport /></Space>,
         columns: [
-          { title: 'Notice', render: (_, r: any) => <Space direction="vertical" size={0}><Typography.Text strong>{r.title}</Typography.Text><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.authority}{r.noticeId ? ` · ${r.noticeId}` : ''} · {r.targetId?.name ?? '—'} · {r.jurisdiction}</Typography.Text></Space> },
-          { title: 'Key dates', width: 220, render: (_, r: any) => <Space direction="vertical" size={0}>{(r.dates ?? []).filter((d: any) => d.kind !== 'notification').map((d: any) => <Typography.Text key={d.kind} style={{ fontSize: 12 }}>{kindLabel(d.kind)}: {d.at ? fmtDate(d.at) : 'TBA'}{d.tentative ? ' (tentative)' : ''}</Typography.Text>)}</Space> },
-          { title: 'Status', width: 170, render: (_, r: any) => <Space direction="vertical" size={0}><Tag color={STATUS_COLOR[r.status]}>{r.status} · v{r.version}</Tag><Typography.Text type="secondary" style={{ fontSize: 12 }}>edited by {r.updatedBy?.name ?? '—'}{r.reviewedBy ? ` · reviewed by ${r.reviewedBy.name}` : ''}</Typography.Text>{r.lastVerifiedAt ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>verified {fmtDate(r.lastVerifiedAt)}</Typography.Text> : null}{r.status === 'published' ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.followers} following</Typography.Text> : null}</Space> },
+          { title: 'Notice', render: (_, r: any) => (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 260 }}>
+              <Typography.Text strong>{r.title}</Typography.Text>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.authority}{r.noticeId ? ` · No. ${r.noticeId}` : ''}</Typography.Text>
+              <Space size={4} wrap>
+                <Tag icon={<AimOutlined />} style={{ marginInlineEnd: 0 }}>{r.targetId?.name ?? 'No target exam'}</Tag>
+                {r.jurisdiction && <Tag icon={<EnvironmentOutlined />} style={{ marginInlineEnd: 0 }}>{r.jurisdiction}</Tag>}
+              </Space>
+            </div>
+          ) },
+          { title: 'Key dates', width: 330, render: (_, r: any) => <KeyDates dates={r.dates} /> },
+          { title: 'Status', width: 230, render: (_, r: any) => (
+            <div className="ex-meta">
+              <Space size={6}><Tag className="ex-status" color={STATUS_COLOR[r.status]} style={{ marginInlineEnd: 0 }}>{r.status}</Tag><Typography.Text type="secondary" style={{ fontSize: 12 }}>v{r.version}</Typography.Text></Space>
+              {r.lastVerifiedAt && <Tooltip title={fmtDate(r.lastVerifiedAt)}><span><SafetyCertificateOutlined />Verified {dayjs(r.lastVerifiedAt).format('DD MMM YYYY')}</span></Tooltip>}
+              {r.updatedBy?.name && <span><EditOutlined />Edited by {r.updatedBy.name}</span>}
+              {r.reviewedBy?.name && <span><CheckCircleOutlined />Reviewed by {r.reviewedBy.name}</span>}
+              {r.status === 'published' && <span><TeamOutlined />{r.followers ?? 0} following</span>}
+            </div>
+          ) },
         ],
         rowActions: (r: any) => (
           <Space>
-            <a href={r.sourceUrl} target="_blank" rel="noreferrer noopener">Source</a>
-            {r.status === 'draft' && <Button size="small" disabled={r.updatedBy?._id === user?._id} title={r.updatedBy?._id === user?._id ? 'Another person must review your edit' : undefined} onClick={() => review.mutate(r._id)}>Review</Button>}
-            {r.status === 'reviewed' && <Button size="small" type="primary" onClick={() => publish.mutate(r._id)}>Publish</Button>}
-            {r.status === 'published' && <Button size="small" danger onClick={() => { setNote(''); setCancelling(r); }}>Cancel notice</Button>}
+            <Tooltip title="Open official notice" placement="bottom">
+              <Button size="small" icon={<LinkOutlined />} href={r.sourceUrl} target="_blank" rel="noreferrer noopener" aria-label="Open official notice" />
+            </Tooltip>
+            {r.status === 'draft' && <Button size="small" icon={<CheckOutlined />} disabled={r.updatedBy?._id === user?._id} title={r.updatedBy?._id === user?._id ? 'Another person must review your edit' : undefined} onClick={() => review.mutate(r._id)}>Review</Button>}
+            {r.status === 'reviewed' && <Button size="small" type="primary" icon={<SendOutlined />} onClick={() => publish.mutate(r._id)}>Publish</Button>}
+            {r.status === 'published' && <Button size="small" danger icon={<StopOutlined />} onClick={() => { setNote(''); setCancelling(r); }}>Cancel notice</Button>}
           </Space>
         ),
         toForm: (r: any) => ({

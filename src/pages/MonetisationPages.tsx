@@ -3,7 +3,7 @@ import { App, Button, Card, Col, Descriptions, Drawer, Form, Input, InputNumber,
 import { patch, post, useAction, useGet } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
 import { ResourcePage } from '../components/ResourcePage';
-import { RemoteSelect } from '../components/FormFields';
+import { RemoteSelect, StudentSelect } from '../components/FormFields';
 import { fmtDate, inr, StatusTag, yesNo } from '../components/common';
 import { SettingsForm } from '../components/SettingsForm';
 import { SeriesChart } from '../components/Charts';
@@ -55,7 +55,7 @@ function SubscriptionsTab() {
         ]} />
       <Modal open={grantOpen} onCancel={() => setGrantOpen(false)} footer={null} title="Grant a plan" destroyOnHidden>
         <Form layout="vertical" onFinish={(v) => grant.mutate(v, { onSuccess: () => setGrantOpen(false) })}>
-          <Form.Item name="userId" label="Student" rules={[{ required: true }]}><RemoteSelect url="/admin/students" labelKey="email" /></Form.Item>
+          <Form.Item name="userId" label="Student" rules={[{ required: true }]}><StudentSelect /></Form.Item>
           <Form.Item name="planId" label="Plan" rules={[{ required: true }]}><RemoteSelect url="/admin/plans" /></Form.Item>
           <Form.Item name="days" label="Days (default: plan duration)"><InputNumber min={1} /></Form.Item>
           <Button type="primary" htmlType="submit" loading={grant.isPending}>Grant</Button>
