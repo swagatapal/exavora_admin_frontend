@@ -16,7 +16,7 @@ export type ImportConfig<R extends ImportResult> = {
   listKey?: string;
   intro: ReactNode;
   /** called inside the open modal, so it may use hooks to load what the prompt lists (exams, subjects, allowed sites) */
-  useGuide: () => { prompt: string; example: unknown; loading?: boolean };
+  useGuide: () => { prompt: string; example: unknown; loading?: boolean; controls?: ReactNode };
   newCount: (r: R) => number;
   successText: (r: R) => string;
   renderPreview: (r: R) => ReactNode;
@@ -63,7 +63,7 @@ export function useCategoryPaths(onlyTargets = false) {
 export const bullets = (items: string[], empty: string, max = 400) =>
   !items.length ? empty : items.slice(0, max).map((s) => `  - ${s}`).join('\n') + (items.length > max ? `\n  - … and ${items.length - max} more` : '');
 
-function PromptPanel({ prompt, loading }: { prompt: string; loading?: boolean }) {
+function PromptPanel({ prompt, loading, controls }: { prompt: string; loading?: boolean; controls?: ReactNode }) {
   const { message } = App.useApp();
   const copy = async () => {
     try { await navigator.clipboard.writeText(prompt); message.success('Prompt copied: paste it into ChatGPT, then add your material at the end'); }
@@ -71,6 +71,7 @@ function PromptPanel({ prompt, loading }: { prompt: string; loading?: boolean })
   };
   return (
     <Space orientation="vertical" size={6} style={{ width: '100%' }}>
+      {controls}
       <Space wrap>
         <Button type="primary" size="small" icon={<CopyOutlined />} onClick={copy} disabled={loading}>Copy prompt</Button>
         <Typography.Text type="secondary">It lists the exact names that already exist here, so ChatGPT uses them.</Typography.Text>
@@ -129,7 +130,7 @@ function ImportBody<R extends ImportResult>({ cfg, onDone }: { cfg: ImportConfig
             <Button size="small" icon={<RobotOutlined />} onClick={() => setShowPrompt((v) => !v)} aria-expanded={showPrompt}>{showPrompt ? 'Hide' : 'Show'} ChatGPT prompt</Button>
             <Button size="small" disabled={guide.loading} onClick={() => { setText(JSON.stringify(guide.example, null, 2)); setResult(undefined); setParseError(undefined); }}>Insert example</Button>
           </Space>} />
-        {showPrompt && <PromptPanel prompt={guide.prompt} loading={guide.loading} />}
+        {showPrompt && <PromptPanel prompt={guide.prompt} loading={guide.loading} controls={guide.controls} />}
         <Input.TextArea value={text} onChange={(e) => setText(e.target.value)} rows={result ? 8 : 14} spellCheck={false} aria-label="JSON to import"
           placeholder="Paste ChatGPT's reply here" style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 12 }} />
         {parseError && <Alert type="error" showIcon title={parseError} />}
@@ -172,14 +173,16 @@ export function JsonImport<R extends ImportResult>({ cfg }: { cfg: ImportConfig<
 
 // ---------- list imports (stories, notices, decks): one row per item ----------
 
-export type ListReport = ImportResult & {
+export type ListRow = { index: number; title: string; status: 'new' | 'exists' | 'error'; messages: string[]; details: string[] };
+export type ListReport<X = object> = ImportResult & {
   summary: { new: number; existing: number; errors: number };
-  rows: { index: number; title: string; status: 'new' | 'exists' | 'error'; messages: string[]; details: string[] }[];
+  rows: (ListRow & X)[];
 };
 
 const ROW_TAG = { new: <Tag color="green">New</Tag>, exists: <Tag>Exists · skipped</Tag>, error: <Tag color="error">Error</Tag> };
 
-export function ListPreview({ r, noun }: { r: ListReport; noun: string }) {
+/** `expand` shows more of a row (e.g. a question as students see it) under the row. */
+export function ListPreview<X>({ r, noun, expand }: { r: ListReport<X>; noun: string; expand?: (row: ListRow & X) => ReactNode }) {
   return (
     <>
       <Row gutter={[12, 12]}>
@@ -187,7 +190,8 @@ export function ListPreview({ r, noun }: { r: ListReport; noun: string }) {
         <Col xs={8}><Statistic title="Already exist (skipped)" value={r.summary.existing} /></Col>
         <Col xs={8}><Statistic title="With errors" value={r.summary.errors} styles={r.summary.errors ? { content: { color: 'var(--ant-color-error)' } } : undefined} /></Col>
       </Row>
-      <Table size="small" rowKey="index" dataSource={r.rows} pagination={r.rows.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}
+      <Table<ListRow & X> size="small" rowKey="index" dataSource={r.rows} pagination={r.rows.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}
+        expandable={expand && { expandedRowRender: expand, rowExpandable: (x) => x.status !== 'error' }}
         columns={[
           { title: '#', width: 48, render: (_, x) => x.index + 1 },
           { title: 'Item', render: (_, x) => (

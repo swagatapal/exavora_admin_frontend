@@ -1,19 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Alert, App, Button, Card, Checkbox, Col, Drawer, Form, Input, InputNumber, List, Modal, Row, Select, Space, Statistic, Table, Tabs, Tag, Tooltip, Typography, Upload,
+  Alert, App, Button, Card, Col, Collapse, Drawer, Form, Input, InputNumber, List, Modal, Row, Segmented, Select, Space, Statistic, Table, Tabs, Tag, Tooltip, Typography, Upload,
 } from 'antd';
-import { CheckCircleFilled, DownloadOutlined, EditOutlined, EyeOutlined, HistoryOutlined, InboxOutlined, MinusCircleOutlined, PlusOutlined, RobotOutlined } from '@ant-design/icons';
+import { CheckOutlined, DownloadOutlined, EditOutlined, EyeOutlined, HistoryOutlined, InboxOutlined, MinusCircleOutlined, PlusOutlined, RobotOutlined } from '@ant-design/icons';
 import { api, errorMessage } from '../api/client';
 import { post, patch, useAction, useGet } from '../api/hooks';
 import { ImageInput, RemoteSelect } from '../components/FormFields';
-import { RichPreview } from '../components/RichPreview';
+import { QuestionPreview, TYPES } from '../components/QuestionPreview';
+import { QuestionsImport } from '../components/QuestionImport';
 import { fmtDate, StatusTag } from '../components/common';
 
-const TYPES = [
-  { value: 'single', label: 'Single correct' }, { value: 'multiple', label: 'Multiple correct' }, { value: 'numerical', label: 'Numerical' },
-  { value: 'assertion_reason', label: 'Assertion & reason' }, { value: 'match', label: 'Match the following' }, { value: 'passage', label: 'Passage based' },
-];
 const DIFF = ['easy', 'medium', 'hard'].map((d) => ({ value: d, label: d }));
 const STATUS = ['draft', 'published', 'archived'].map((d) => ({ value: d, label: d }));
 const KEYS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -22,82 +19,74 @@ const AR_OPTIONS = [
   'A is true but R is false', 'A is false but R is true',
 ];
 
-function TranslationTab({ lang, type }: { lang: string; type: string }) {
+const SHORT_TYPES = [
+  { value: 'single', label: 'Single' }, { value: 'multiple', label: 'Multiple' }, { value: 'numerical', label: 'Numerical' },
+  { value: 'assertion_reason', label: 'Assertion & reason' }, { value: 'match', label: 'Match' }, { value: 'passage', label: 'Passage' },
+];
+// what "Save & add next" keeps and the next "New question" starts with (status is never remembered: new ones start as drafts)
+const SETUP_KEY = 'exvora.question.setup';
+const KEEP = ['type', 'subjectId', 'topicId', 'difficulty', 'positiveMarks', 'negativeMarks', 'year', 'source', 'tags'] as const;
+const blankOptions = (type: string) => (type === 'assertion_reason' ? AR_OPTIONS.map((text, i) => ({ key: KEYS[i], text })) : KEYS.slice(0, 4).map((key) => ({ key, text: '' })));
+const remembered = (): { values: Record<string, any>; langs: string[] } => {
+  try { return JSON.parse(localStorage.getItem(SETUP_KEY) ?? '') ?? { values: {}, langs: ['en'] }; } catch { return { values: {}, langs: ['en'] }; }
+};
+
+/** Shows which option(s) are marked correct; the marking itself is the letter button on each option. */
+function CorrectSummary({ value }: { value?: string[] }) {
+  return value?.length
+    ? <Typography.Text>Correct: <Typography.Text strong>{value.join(', ')}</Typography.Text></Typography.Text>
+    : <Typography.Text type="secondary">Click an option’s letter to mark it correct.</Typography.Text>;
+}
+
+function TranslationTab({ lang, type, correct, onMark }: { lang: string; type: string; correct: string[]; onMark: (key: string) => void }) {
   const p = ['translations', lang];
+  const form = Form.useFormInstance();
+  const options: any[] = Form.useWatch(p.concat('options'), form) ?? [];
   return (
     <>
-      <Form.Item name={[...p, 'text']} label="Question text (Markdown, tables, LaTeX in $…$)" rules={[{ required: true }]}><Input.TextArea rows={4} /></Form.Item>
-      {type === 'passage' && <Form.Item name={[...p, 'passage']} label="Passage"><Input.TextArea rows={5} /></Form.Item>}
+      {type === 'passage' && <Form.Item name={[...p, 'passage']} label="Passage (kept for the next question)"><Input.TextArea autoSize={{ minRows: 3, maxRows: 10 }} /></Form.Item>}
+      <Form.Item name={[...p, 'text']} label="Question text (Markdown, tables, LaTeX in $…$)" rules={[{ required: true }]}><Input.TextArea autoSize={{ minRows: 3, maxRows: 12 }} /></Form.Item>
       {type === 'assertion_reason' && (
         <Row gutter={12}>
-          <Col span={12}><Form.Item name={[...p, 'assertion']} label="Assertion (A)" rules={[{ required: true }]}><Input.TextArea rows={2} /></Form.Item></Col>
-          <Col span={12}><Form.Item name={[...p, 'reason']} label="Reason (R)" rules={[{ required: true }]}><Input.TextArea rows={2} /></Form.Item></Col>
+          <Col xs={24} md={12}><Form.Item name={[...p, 'assertion']} label="Assertion (A)" rules={[{ required: true }]}><Input.TextArea autoSize={{ minRows: 2 }} /></Form.Item></Col>
+          <Col xs={24} md={12}><Form.Item name={[...p, 'reason']} label="Reason (R)" rules={[{ required: true }]}><Input.TextArea autoSize={{ minRows: 2 }} /></Form.Item></Col>
         </Row>
       )}
       {type === 'match' && (
         <Row gutter={12}>
-          <Col span={12}><Form.Item name={[...p, 'matchLeft']} label="Column I" rules={[{ required: true }]}><Select mode="tags" placeholder="Add items" /></Form.Item></Col>
-          <Col span={12}><Form.Item name={[...p, 'matchRight']} label="Column II" rules={[{ required: true }]}><Select mode="tags" placeholder="Add items" /></Form.Item></Col>
+          <Col xs={24} md={12}><Form.Item name={[...p, 'matchLeft']} label="Column I" rules={[{ required: true }]}><Select mode="tags" placeholder="Type an item, press Enter" /></Form.Item></Col>
+          <Col xs={24} md={12}><Form.Item name={[...p, 'matchRight']} label="Column II" rules={[{ required: true }]}><Select mode="tags" placeholder="Type an item, press Enter" /></Form.Item></Col>
         </Row>
       )}
       {type !== 'numerical' && (
-        <Form.Item label="Options">
+        <Form.Item label={type === 'multiple' ? 'Options: click every correct letter' : 'Options: click the correct letter'} required>
           <Form.List name={[...p, 'options']}>
             {(items, { add, remove }) => (
-              <>
-                {items.map((it, i) => (
-                  <Space key={it.key} align="start" style={{ display: 'flex' }}>
-                    <Form.Item name={[it.name, 'key']} initialValue={KEYS[i]} style={{ width: 56 }}><Input readOnly /></Form.Item>
-                    <Form.Item name={[it.name, 'text']} style={{ flex: 1, minWidth: 260 }}><Input.TextArea autoSize placeholder="Option text" /></Form.Item>
-                    <Form.Item name={[it.name, 'imageUrl']} style={{ width: 260 }}><ImageInput /></Form.Item>
-                    <MinusCircleOutlined aria-label="Remove option" onClick={() => remove(it.name)} style={{ marginTop: 8 }} />
-                  </Space>
-                ))}
-                {items.length < 8 && <Button type="dashed" icon={<PlusOutlined />} onClick={() => add({ key: KEYS[items.length], text: '' })}>Add option</Button>}
-              </>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {items.map((it, i) => {
+                  const key = options[it.name]?.key ?? KEYS[i];
+                  const on = correct.includes(key);
+                  return (
+                    <div key={it.key} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                      <Form.Item name={[it.name, 'key']} initialValue={KEYS[i]} hidden><Input /></Form.Item>
+                      <Tooltip title={on ? 'Correct answer (click to unmark)' : 'Mark as correct'}>
+                        <Button type={on ? 'primary' : 'default'} icon={on ? <CheckOutlined /> : undefined} onClick={() => onMark(key)} aria-pressed={on}
+                          aria-label={`Option ${key}${on ? ', marked correct' : ''}`} style={{ width: 56, flex: 'none', ...(on && { background: 'var(--ant-color-success)' }) }}>{key}</Button>
+                      </Tooltip>
+                      <Form.Item name={[it.name, 'text']} style={{ flex: 1, minWidth: 0, marginBottom: 0 }}><Input.TextArea autoSize placeholder={`Option ${key}`} /></Form.Item>
+                      <Form.Item name={[it.name, 'imageUrl']} style={{ width: 230, flex: 'none', marginBottom: 0 }}><ImageInput /></Form.Item>
+                      <Button type="text" icon={<MinusCircleOutlined />} aria-label={`Remove option ${key}`} onClick={() => { if (on) onMark(key); remove(it.name); }} />
+                    </div>
+                  );
+                })}
+                {items.length < 8 && <Button type="dashed" icon={<PlusOutlined />} style={{ alignSelf: 'flex-start' }} onClick={() => add({ key: KEYS.find((k) => !options.some((o) => o?.key === k)), text: '' })}>Add option</Button>}
+              </div>
             )}
           </Form.List>
         </Form.Item>
       )}
-      <Form.Item name={[...p, 'explanation']} label="Explanation"><Input.TextArea rows={3} /></Form.Item>
+      <Form.Item name={[...p, 'explanation']} label="Explanation"><Input.TextArea autoSize={{ minRows: 2, maxRows: 10 }} /></Form.Item>
     </>
-  );
-}
-
-/** Renders the question exactly as students will see it (per language), including the answer key. */
-function QuestionPreview({ values, langs }: { values: any; langs: string[] }) {
-  return (
-    <Tabs items={langs.map((l) => {
-      const t = values?.translations?.[l] ?? {};
-      const correct: string[] = values?.correctOptions ?? [];
-      return {
-        key: l, label: l.toUpperCase(), children: (
-          <Space direction="vertical" style={{ width: '100%' }}>
-            {t.passage && <Card size="small" title="Passage"><RichPreview text={t.passage} /></Card>}
-            <RichPreview text={t.text} />
-            {values?.imageUrl && <img src={values.imageUrl} alt="" style={{ maxWidth: '100%' }} />}
-            {t.assertion && <div><b>Assertion (A):</b> <RichPreview text={t.assertion} /><b>Reason (R):</b> <RichPreview text={t.reason} /></div>}
-            {t.matchLeft?.length > 0 && (
-              <Table size="small" pagination={false} rowKey="i" dataSource={Array.from({ length: Math.max(t.matchLeft.length, t.matchRight?.length ?? 0) }, (_, i) => ({ i, l: t.matchLeft[i], r: t.matchRight?.[i] }))}
-                columns={[{ title: 'Column I', render: (_: unknown, r: any) => r.l && `${String.fromCharCode(65 + r.i)}. ${r.l}` }, { title: 'Column II', render: (_: unknown, r: any) => r.r && `${['I','II','III','IV','V','VI','VII','VIII'][r.i]}. ${r.r}` }]} />
-            )}
-            {values?.type === 'numerical'
-              ? <Tag color="green">Answer: {values?.numericalAnswer?.value} ± {values?.numericalAnswer?.tolerance ?? 0}</Tag>
-              : (t.options ?? []).map((o: any) => (
-                <Card key={o.key} size="small" className={`ex-option${correct.includes(o.key) ? ' ex-option-correct' : ''}`}>
-                  <span className="ex-option-key">({o.key})</span>
-                  <div className="ex-option-body">
-                    <div style={{ flex: 1, minWidth: 0 }}><RichPreview text={o.text} /></div>
-                    {o.imageUrl && <img src={o.imageUrl} alt="" style={{ height: 60 }} />}
-                    {correct.includes(o.key) && <Tag color="success" icon={<CheckCircleFilled />} style={{ marginInlineEnd: 0 }}>Correct</Tag>}
-                  </div>
-                </Card>
-              ))}
-            {t.explanation && <Alert type="info" message="Explanation" description={<RichPreview text={t.explanation} />} />}
-          </Space>
-        ),
-      };
-    })} />
   );
 }
 
@@ -106,32 +95,51 @@ function QuestionEditor({ question, open, onClose }: { question: any | null; ope
   const [form] = Form.useForm();
   const type = Form.useWatch('type', form) ?? 'single';
   const subjectId = Form.useWatch('subjectId', form);
-  const translations = Form.useWatch('translations', form) ?? {};
+  const correct: string[] = Form.useWatch('correctOptions', form) ?? [];
+  const more = Form.useWatch([], form) ?? {};
   const { data: cfg } = useGet<any>('/config/app');
   const [langs, setLangs] = useState<string[]>(['en']);
   const [aiBusy, setAiBusy] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [added, setAdded] = useState(0);
+  const next = useRef(false);
   const firstLang = langs[0];
-  const optionKeys: string[] = (translations[firstLang]?.options ?? []).map((o: any) => o?.key).filter(Boolean);
 
   const save = useAction((v: any) => (question ? patch(`/admin/questions/${question._id}`, v) : post('/admin/questions', v)), { invalidate: ['/admin/questions'] });
 
+  const startNew = (values: Record<string, any>, l: string[], keepPassage?: Record<string, string | undefined>) => {
+    form.resetFields();
+    const t = values.type ?? 'single';
+    form.setFieldsValue({
+      type: 'single', difficulty: 'medium', status: 'draft', positiveMarks: 1, negativeMarks: 0, ...values,
+      translations: Object.fromEntries(l.map((x) => [x, { options: blankOptions(t), passage: keepPassage?.[x] }])),
+    });
+    setLangs(l);
+  };
+
   useEffect(() => {
     if (!open) return;
-    form.resetFields();
+    setAdded(0);
     if (question) {
+      form.resetFields();
       setLangs(Object.keys(question.translations ?? { en: {} }));
       form.setFieldsValue({ ...question, subjectId: question.subjectId?._id ?? question.subjectId, topicId: question.topicId?._id ?? question.topicId });
     } else {
-      setLangs(['en']);
-      form.setFieldsValue({ type: 'single', difficulty: 'medium', status: 'draft', positiveMarks: 1, negativeMarks: 0, translations: { en: { options: KEYS.slice(0, 4).map((key) => ({ key, text: '' })) } } });
+      const r = remembered();
+      startNew(r.values ?? {}, r.langs?.length ? r.langs : ['en']);
     }
   }, [open, question]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onType = (t: string) => {
-    if (t === 'assertion_reason') {
-      for (const l of langs) form.setFieldValue(['translations', l, 'options'], AR_OPTIONS.map((text, i) => ({ key: KEYS[i], text })));
-    }
+    form.setFieldValue('type', t);
+    if (t === 'assertion_reason') for (const l of langs) form.setFieldValue(['translations', l, 'options'], blankOptions(t));
+    if (t !== 'multiple' && correct.length > 1) form.setFieldValue('correctOptions', correct.slice(0, 1));
+  };
+
+  const mark = (key: string) => {
+    const nextCorrect = type === 'multiple' ? (correct.includes(key) ? correct.filter((k) => k !== key) : [...correct, key].sort()) : correct.includes(key) ? [] : [key];
+    form.setFieldValue('correctOptions', nextCorrect);
+    form.validateFields(['correctOptions']).catch(() => undefined);
   };
 
   const draftExplanation = async () => {
@@ -148,59 +156,91 @@ function QuestionEditor({ question, open, onClose }: { question: any | null; ope
     const body = { ...v, translations: Object.fromEntries(langs.map((l) => [l, v.translations?.[l] ?? {}])) };
     if (type === 'numerical') body.correctOptions = [];
     else delete body.numericalAnswer;
+    const andNext = next.current && !question;
+    next.current = false;
     save.mutate(body, {
       onSuccess: (res: any) => {
-        message.success(res?.possibleDuplicates ? `Saved — ${res.possibleDuplicates} possible duplicate(s) found` : 'Saved');
+        const dup = res?.possibleDuplicates ? ` — ${res.possibleDuplicates} possible duplicate(s) found` : '';
+        if (!question) {
+          const keep = Object.fromEntries(KEEP.map((k) => [k, v[k]]).filter(([, x]) => x !== undefined && x !== null));
+          localStorage.setItem(SETUP_KEY, JSON.stringify({ values: keep, langs }));
+          if (andNext) {
+            // same passage → the next question stays in its group
+            const passage = type === 'passage' ? Object.fromEntries(langs.map((l) => [l, v.translations?.[l]?.passage])) : undefined;
+            startNew({ ...keep, status: v.status, passageGroup: type === 'passage' ? v.passageGroup : undefined }, langs, passage);
+            setAdded((n) => n + 1);
+            message.success(`Saved${dup}. Next question: same subject and settings.`);
+            setTimeout(() => document.getElementById(`translations_${firstLang}_text`)?.focus(), 50);
+            return;
+          }
+        }
+        message.success(`Saved${dup}`);
         onClose();
       },
     });
   };
+  const saveNext = () => { next.current = true; form.submit(); };
 
   const availableLangs = (cfg?.languages ?? ['en', 'hi']).filter((l: string) => !langs.includes(l));
+  const moreSummary = [more.status, more.year, more.source, more.tags?.length && `${more.tags.length} tag${more.tags.length > 1 ? 's' : ''}`, more.passageGroup && `group ${more.passageGroup}`, more.imageUrl && 'image'].filter(Boolean).join(' · ');
   return (
-    <Drawer title={question ? 'Edit question' : 'New question'} width={Math.min(960, window.innerWidth)} open={open} onClose={onClose} destroyOnHidden
-      extra={<Space><Button icon={<EyeOutlined />} onClick={() => setPreviewOpen(true)}>Preview</Button>{question && <Button icon={<RobotOutlined />} loading={aiBusy} onClick={draftExplanation}>AI explanation</Button>}<Button type="primary" loading={save.isPending} onClick={() => form.submit()}>Save</Button></Space>}>
-      <Form form={form} layout="vertical" onFinish={submit}>
-        <Row gutter={12}>
-          <Col xs={24} md={8}><Form.Item name="type" label="Type" rules={[{ required: true }]}><Select options={TYPES} onChange={onType} /></Form.Item></Col>
-          <Col xs={24} md={8}><Form.Item name="subjectId" label="Subject" rules={[{ required: true }]}><RemoteSelect url="/admin/subjects" /></Form.Item></Col>
-          <Col xs={24} md={8}><Form.Item name="topicId" label="Topic">{subjectId ? <RemoteSelect url={`/subjects/${subjectId}/topics`} /> : <Select disabled placeholder="Choose a subject first" />}</Form.Item></Col>
-          <Col xs={12} md={4}><Form.Item name="difficulty" label="Difficulty"><Select options={DIFF} /></Form.Item></Col>
-          <Col xs={12} md={4}><Form.Item name="positiveMarks" label="+ Marks"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col xs={12} md={4}><Form.Item name="negativeMarks" label="− Marks"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col xs={12} md={4}><Form.Item name="status" label="Status"><Select options={STATUS} /></Form.Item></Col>
-          <Col xs={12} md={4}><Form.Item name="year" label="Year"><InputNumber style={{ width: '100%' }} /></Form.Item></Col>
-          <Col xs={12} md={4}><Form.Item name="source" label="Source"><Input /></Form.Item></Col>
-          <Col xs={24} md={12}><Form.Item name="tags" label="Tags"><Select mode="tags" tokenSeparators={[',']} /></Form.Item></Col>
-          <Col xs={24} md={12}><Form.Item name="passageGroup" label="Passage group" help="Questions sharing a passage use the same group key"><Input /></Form.Item></Col>
-          <Col xs={24}><Form.Item name="imageUrl" label="Question image / diagram"><ImageInput /></Form.Item></Col>
-        </Row>
-        <Tabs
-          items={langs.map((l) => ({ key: l, label: l.toUpperCase(), forceRender: true, children: <TranslationTab lang={l} type={type} />, closable: langs.length > 1 }))}
-          type="editable-card" hideAdd={!availableLangs.length}
-          onEdit={(key, action) => {
-            if (action === 'remove') setLangs(langs.filter((x) => x !== key));
-          }}
-          tabBarExtraContent={availableLangs.length ? <Select size="small" placeholder="+ Translation" style={{ width: 140 }} value={null as any}
-            options={availableLangs.map((l: string) => ({ value: l, label: l.toUpperCase() }))}
-            onChange={(l: string) => {
-              setLangs([...langs, l]);
-              form.setFieldValue(['translations', l, 'options'], (translations[firstLang]?.options ?? []).map((o: any) => ({ key: o.key, text: '' })));
-            }} /> : null}
-        />
-        {type === 'numerical' ? (
-          <Row gutter={12}>
-            <Col span={12}><Form.Item name={['numericalAnswer', 'value']} label="Correct value" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={12}><Form.Item name={['numericalAnswer', 'tolerance']} label="Tolerance (±)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-          </Row>
-        ) : (
-          <Form.Item name="correctOptions" label={type === 'multiple' ? 'Correct options' : 'Correct option'} rules={[{ required: true }]}>
-            {type === 'multiple'
-              ? <Checkbox.Group options={optionKeys.map((k) => ({ value: k, label: k }))} />
-              : <Select style={{ maxWidth: 200 }} options={optionKeys.map((k) => ({ value: k, label: k }))} onChange={(v: any) => form.setFieldValue('correctOptions', [v].flat())} />}
+    <Drawer title={question ? 'Edit question' : `New question${added ? ` · ${added} added` : ''}`} size={Math.min(960, window.innerWidth)} open={open} onClose={onClose} destroyOnHidden
+      extra={<Space>
+        <Button icon={<EyeOutlined />} onClick={() => setPreviewOpen(true)}>Preview</Button>
+        {question && <Button icon={<RobotOutlined />} loading={aiBusy} onClick={draftExplanation}>AI explanation</Button>}
+        {!question && <Tooltip title="Ctrl + Enter"><Button loading={save.isPending && next.current} onClick={saveNext}>Save & add next</Button></Tooltip>}
+        <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>Save</Button>
+      </Space>}>
+      <div onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (question) form.submit(); else saveNext(); } }}>
+        <Form form={form} layout="vertical" onFinish={submit} requiredMark={false}>
+          <Form.Item name="type" label="Type" rules={[{ required: true }]}>
+            <Segmented block options={SHORT_TYPES} onChange={(t) => onType(t as string)} />
           </Form.Item>
-        )}
-      </Form>
+          <Row gutter={12}>
+            <Col xs={24} md={8}><Form.Item name="subjectId" label="Subject" rules={[{ required: true, message: 'Choose a subject' }]}><RemoteSelect url="/admin/subjects" onChange={(v) => { form.setFieldsValue({ subjectId: v, topicId: undefined }); }} /></Form.Item></Col>
+            <Col xs={24} md={8}><Form.Item name="topicId" label="Topic">{subjectId ? <RemoteSelect url={`/subjects/${subjectId}/topics`} allowClear /> : <Select disabled placeholder="Choose a subject first" />}</Form.Item></Col>
+            <Col xs={24} md={8}><Form.Item name="difficulty" label="Difficulty"><Segmented block options={DIFF} /></Form.Item></Col>
+            <Col xs={12} md={4}><Form.Item name="positiveMarks" label="+ Marks"><InputNumber min={0} step={0.25} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={12} md={4}><Form.Item name="negativeMarks" label="− Marks"><InputNumber min={0} step={0.25} style={{ width: '100%' }} /></Form.Item></Col>
+            {type === 'passage' && <Col xs={24} md={16}><Form.Item name="passageGroup" label="Passage group" rules={[{ required: true, message: 'Questions on the same passage share one group key' }]} help="Same key for every question on this passage (kept by Save & add next)"><Input placeholder="e.g. cgl23-rc-1" /></Form.Item></Col>}
+          </Row>
+          <Collapse size="small" style={{ marginBottom: 16 }} items={[{
+            key: 'more', forceRender: true,
+            label: <Space size={8}><span>More details</span><Typography.Text type="secondary" style={{ fontSize: 12 }}>{moreSummary || 'status, year, source, tags, image'}</Typography.Text></Space>,
+            children: (
+              <Row gutter={12}>
+                <Col xs={12} md={6}><Form.Item name="status" label="Status"><Select options={STATUS} /></Form.Item></Col>
+                <Col xs={12} md={6}><Form.Item name="year" label="Year"><InputNumber min={1950} max={2100} style={{ width: '100%' }} /></Form.Item></Col>
+                <Col xs={24} md={12}><Form.Item name="source" label="Source"><Input placeholder="e.g. SSC CGL 2023 Tier 1" /></Form.Item></Col>
+                <Col xs={24} md={12}><Form.Item name="tags" label="Tags"><Select mode="tags" tokenSeparators={[',']} /></Form.Item></Col>
+                {type !== 'passage' && <Col xs={24} md={12}><Form.Item name="passageGroup" label="Passage group"><Input /></Form.Item></Col>}
+                <Col xs={24}><Form.Item name="imageUrl" label="Question image / diagram" style={{ marginBottom: 0 }}><ImageInput /></Form.Item></Col>
+              </Row>
+            ),
+          }]} />
+          <Tabs
+            items={langs.map((l) => ({ key: l, label: l.toUpperCase(), forceRender: true, children: <TranslationTab lang={l} type={type} correct={correct} onMark={mark} />, closable: langs.length > 1 }))}
+            type="editable-card" hideAdd
+            onEdit={(key, action) => {
+              if (action === 'remove') setLangs(langs.filter((x) => x !== key));
+            }}
+            tabBarExtraContent={availableLangs.length ? <Select size="small" placeholder="+ Translation" style={{ width: 140 }} value={null as any}
+              options={availableLangs.map((l: string) => ({ value: l, label: l.toUpperCase() }))}
+              onChange={(l: string) => {
+                setLangs([...langs, l]);
+                form.setFieldValue(['translations', l, 'options'], (form.getFieldValue(['translations', firstLang, 'options']) ?? []).map((o: any) => ({ key: o.key, text: type === 'assertion_reason' ? o.text : '' })));
+              }} /> : null}
+          />
+          {type === 'numerical' ? (
+            <Row gutter={12}>
+              <Col span={12}><Form.Item name={['numericalAnswer', 'value']} label="Correct value" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} /></Form.Item></Col>
+              <Col span={12}><Form.Item name={['numericalAnswer', 'tolerance']} label="Tolerance (±)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            </Row>
+          ) : (
+            <Form.Item name="correctOptions" rules={[{ required: true, message: 'Mark the correct option: click its letter' }]}><CorrectSummary /></Form.Item>
+          )}
+        </Form>
+      </div>
       <Modal open={previewOpen} onCancel={() => setPreviewOpen(false)} footer={null} width={720} title="Student preview" destroyOnHidden>
         <QuestionPreview values={form.getFieldsValue(true)} langs={langs} />
       </Modal>
@@ -220,7 +260,7 @@ function ImportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
   };
   return (
     <Modal open={open} onCancel={() => { setResult(null); onClose(); }} footer={null} title="Bulk import questions" width={640}>
-      <Space direction="vertical" style={{ width: '100%' }}>
+      <Space orientation="vertical" style={{ width: '100%' }}>
         <Typography.Paragraph>Upload an Excel (.xlsx) or CSV file with answer keys. Rows sharing a <code>groupKey</code> become one question in multiple languages. Subjects must exist; topics are created automatically.</Typography.Paragraph>
         <Button icon={<DownloadOutlined />} onClick={download}>Download template</Button>
         <Upload.Dragger accept=".xlsx,.csv" showUploadList={false} customRequest={async ({ file, onSuccess, onError }) => {
@@ -282,8 +322,8 @@ export function QuestionsPage() {
   const active = Object.values(filters).filter((v) => v !== undefined && v !== '').length;
 
   return (
-    <Card title={<Space direction="vertical" size={0}><Typography.Title level={4} style={{ margin: 0 }}>Question bank</Typography.Title><Typography.Text type="secondary">Click a row's arrow to preview it as students see it.</Typography.Text></Space>}
-      extra={<Space wrap><Button onClick={() => setDupOpen(true)}>Duplicates</Button><Button onClick={() => setImportOpen(true)}>Import Excel/CSV</Button><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({ q: null })}>New question</Button></Space>}>
+    <Card title={<Space orientation="vertical" size={0}><Typography.Title level={4} style={{ margin: 0 }}>Question bank</Typography.Title><Typography.Text type="secondary">Click a row's arrow to preview it as students see it.</Typography.Text></Space>}
+      extra={<Space wrap><Button onClick={() => setDupOpen(true)}>Duplicates</Button><QuestionsImport /><Button onClick={() => setImportOpen(true)}>Excel/CSV</Button><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({ q: null })}>New question</Button></Space>}>
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         {STATUS_TILES.map((t, i) => {
           const on = filters.status === t.key;
@@ -327,7 +367,7 @@ export function QuestionsPage() {
         locale={{ emptyText: active ? 'No questions match these filters' : 'No questions yet' }}
         columns={[
           { title: 'Question', render: (_, q: any) => <Typography.Paragraph ellipsis={{ rows: 2 }} style={{ margin: 0, maxWidth: 520 }}>{preview(q).replace(/[*`>#|]/g, ' ')}</Typography.Paragraph> },
-          { title: 'Subject / topic', render: (_, q: any) => <Space direction="vertical" size={0}><Typography.Text>{q.subjectId?.name ?? '—'}</Typography.Text>{q.topicId && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{q.topicId.name}</Typography.Text>}</Space> },
+          { title: 'Subject / topic', render: (_, q: any) => <Space orientation="vertical" size={0}><Typography.Text>{q.subjectId?.name ?? '—'}</Typography.Text>{q.topicId && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{q.topicId.name}</Typography.Text>}</Space> },
           { title: 'Type', dataIndex: 'type', render: (t) => <Tag>{TYPES.find((x) => x.value === t)?.label}</Tag> },
           { title: 'Difficulty', dataIndex: 'difficulty', render: (d) => <Tag color={DIFF_COLOR[d]}>{d}</Tag> },
           { title: 'Lang', render: (_, q: any) => Object.keys(q.translations ?? {}).join(', ').toUpperCase() },
