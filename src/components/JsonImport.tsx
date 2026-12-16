@@ -23,6 +23,10 @@ export type ImportConfig<R extends ImportResult> = {
   /** list errors in the alert; off when the preview already shows them on each row */
   listErrors?: boolean;
   invalidate: string[];
+  /** button text (default "Import JSON") */
+  button?: string;
+  /** after a successful import, e.g. to open what was made */
+  onImported?: (r: R) => void;
 };
 
 const MAX_CHARS = 1_900_000; // the API takes 2 MB of JSON
@@ -113,6 +117,7 @@ function ImportBody<R extends ImportResult>({ cfg, onDone }: { cfg: ImportConfig
       message.success(cfg.successText(r));
       for (const prefix of cfg.invalidate) qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === 'string' && (q.queryKey[0] as string).startsWith(prefix) });
       onDone();
+      cfg.onImported?.(r);
     } catch (e) {
       setResult(undefined);
       setParseError(errorMessage(e)); // the whole paste was refused (wrong shape, too many items)
@@ -163,7 +168,7 @@ export function JsonImport<R extends ImportResult>({ cfg }: { cfg: ImportConfig<
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button icon={<ImportOutlined />} onClick={() => setOpen(true)}>Import JSON</Button>
+      <Button icon={<ImportOutlined />} onClick={() => setOpen(true)}>{cfg.button ?? 'Import JSON'}</Button>
       <Modal open={open} onCancel={() => setOpen(false)} title={cfg.title} width={1000} destroyOnHidden mask={{ closable: false }} footer={null}>
         <ImportBody cfg={cfg} onDone={() => setOpen(false)} />
       </Modal>
@@ -182,12 +187,12 @@ export type ListReport<X = object> = ImportResult & {
 const ROW_TAG = { new: <Tag color="green">New</Tag>, exists: <Tag>Exists · skipped</Tag>, error: <Tag color="error">Error</Tag> };
 
 /** `expand` shows more of a row (e.g. a question as students see it) under the row. */
-export function ListPreview<X>({ r, noun, expand }: { r: ListReport<X>; noun: string; expand?: (row: ListRow & X) => ReactNode }) {
+export function ListPreview<X>({ r, noun, expand, existing = 'Already exist (skipped)' }: { r: ListReport<X>; noun: string; expand?: (row: ListRow & X) => ReactNode; existing?: string }) {
   return (
     <>
       <Row gutter={[12, 12]}>
         <Col xs={8}><Statistic title={`New ${noun}`} value={r.summary.new} /></Col>
-        <Col xs={8}><Statistic title="Already exist (skipped)" value={r.summary.existing} /></Col>
+        <Col xs={8}><Statistic title={existing} value={r.summary.existing} /></Col>
         <Col xs={8}><Statistic title="With errors" value={r.summary.errors} styles={r.summary.errors ? { content: { color: 'var(--ant-color-error)' } } : undefined} /></Col>
       </Row>
       <Table<ListRow & X> size="small" rowKey="index" dataSource={r.rows} pagination={r.rows.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}

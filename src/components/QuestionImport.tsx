@@ -16,14 +16,14 @@ type Setup = {
 };
 const KEY = 'exvora.questionImport.setup';
 const START: Setup = { mode: 'convert', types: ['single'], langs: ['en'], marks: 1, negative: 0, count: 20 };
-const LANG_NAME: Record<string, string> = { en: 'English', hi: 'Hindi', bn: 'Bengali' };
+export const LANG_NAME: Record<string, string> = { en: 'English', hi: 'Hindi', bn: 'Bengali' };
 
 const load = (): Setup => {
   try { return { ...START, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return START; }
 };
 
 // one sample per type, used in both the prompt's format and "Insert example"
-const SAMPLE: Record<string, (hi: boolean) => object> = {
+export const SAMPLE: Record<string, (hi: boolean) => object> = {
   single: (hi) => ({
     q: 'What is 20% of 150?', options: ['20', '25', '30', '35'], answer: 'C', explanation: '20% of 150 = 0.2 × 150 = 30',
     ...(hi && { hi: { q: '150 का 20% कितना है?', options: ['20', '25', '30', '35'], explanation: '150 का 20% = 0.2 × 150 = 30' } }),
@@ -56,7 +56,7 @@ const SAMPLE: Record<string, (hi: boolean) => object> = {
   }),
 };
 
-const RULE: Record<string, string> = {
+export const RULE: Record<string, string> = {
   single: '- Single correct: "options" is 2 to 8 texts in order (A, B, C, …) and "answer" is the one correct letter, e.g. "B".',
   multiple: '- Multiple correct (more than one option is right): add "type": "multiple" and give every correct letter, e.g. "answer": ["A", "C"].',
   numerical: '- Numerical (the student types a number): leave "options" out; "answer" is the number, e.g. 21. Add "tolerance" (e.g. 0.01) only if a range of answers is accepted.',
