@@ -4,6 +4,7 @@ import { Alert, App, Button, Col, Descriptions, Drawer, Dropdown, Form, Input, I
 import { AimOutlined, CheckCircleOutlined, CheckOutlined, EditOutlined, LinkOutlined, MoreOutlined, QuestionCircleOutlined, SendOutlined, StopOutlined, ToolOutlined } from '@ant-design/icons';
 import { del, patch, post, put, useAction, useGet } from '../api/hooks';
 import { ResourcePage } from '../components/ResourcePage';
+import { StoriesImport } from '../components/SectionImports';
 import { RemoteSelect } from '../components/FormFields';
 import { SettingsForm } from '../components/SettingsForm';
 import { useAuth } from '../auth/AuthContext';
@@ -811,7 +812,7 @@ function CurrentAffairsAdmin() {
         description: 'Facts, background and commentary are kept apart. Link only reviewed, published questions. A second person must review before publishing.',
         listUrl: '/admin/current-affairs', createLabel: 'New story', drawerWidth: 720,
         params: status === 'all' ? {} : { status },
-        toolbar: <Segmented value={status} onChange={(v) => setStatus(String(v))} options={['all', 'draft', 'reviewed', 'published', 'withdrawn'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }))} />,
+        toolbar: <Space wrap><Segmented value={status} onChange={(v) => setStatus(String(v))} options={['all', 'draft', 'reviewed', 'published', 'withdrawn'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }))} /><StoriesImport /></Space>,
         columns: [
           { title: 'Story', render: (_, r: any) => {
             const targets: any[] = r.targetIds ?? [];

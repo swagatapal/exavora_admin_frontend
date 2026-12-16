@@ -3,6 +3,7 @@ import { Button, Col, Form, Input, Modal, Row, Segmented, Select, Space, Tag, To
 import { AimOutlined, CheckCircleOutlined, CheckOutlined, EditOutlined, EnvironmentOutlined, LinkOutlined, SafetyCertificateOutlined, SendOutlined, StopOutlined, TeamOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { ResourcePage } from '../components/ResourcePage';
+import { NoticesImport } from '../components/SectionImports';
 import { fmtDate } from '../components/common';
 import { post, useAction, useGet } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
@@ -67,7 +68,7 @@ export function OpportunitiesPage() {
         params: status === 'all' ? {} : { status },
         createLabel: 'New notice',
         drawerWidth: 760,
-        toolbar: <Segmented value={status} onChange={(v) => setStatus(String(v))} options={['all', 'draft', 'reviewed', 'published', 'cancelled'].map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }))} />,
+        toolbar: <Space wrap><Segmented value={status} onChange={(v) => setStatus(String(v))} options={['all', 'draft', 'reviewed', 'published', 'cancelled'].map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }))} /><NoticesImport /></Space>,
         columns: [
           { title: 'Notice', render: (_, r: any) => (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 260 }}>

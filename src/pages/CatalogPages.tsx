@@ -9,6 +9,7 @@ import {
 import { del, patch, post, useAction, useGet } from '../api/hooks';
 import { Field, FieldItem, ImageInput, RemoteSelect } from '../components/FormFields';
 import { useAuth } from '../auth/AuthContext';
+import { CatalogImport } from '../components/CatalogImport';
 
 const KINDS = [
   { value: 'category', label: 'Category', color: 'blue', icon: <AppstoreOutlined /> },
@@ -121,7 +122,7 @@ export function CatalogPage() {
 
   return (
     <Card title={<Typography.Title level={4} style={{ margin: 0 }}>Exam categories</Typography.Title>}
-      extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => open(undefined, null)}>Add category</Button>} loading={isLoading}>
+      extra={<Space wrap><CatalogImport /><Button type="primary" icon={<PlusOutlined />} onClick={() => open(undefined, null)}>Add category</Button></Space>} loading={isLoading}>
       <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
         Category → Subcategory → Target exam, as deep as you need. Switching a category off hides it and everything inside it from the app; switching it on brings back what it switched off.
       </Typography.Paragraph>
@@ -256,7 +257,7 @@ export function SubjectsPage() {
   return (
     <Card loading={isLoading}
       title={<Space direction="vertical" size={0}><Typography.Title level={4} style={{ margin: 0 }}>Subjects &amp; topics</Typography.Title><Typography.Text type="secondary">Pick a subject on the left to manage its topics.</Typography.Text></Space>}
-      extra={canEdit && <Button type="primary" icon={<PlusOutlined />} onClick={() => openForm(null)}>Add subject</Button>}>
+      extra={canEdit && <Space wrap><CatalogImport /><Button type="primary" icon={<PlusOutlined />} onClick={() => openForm(null)}>Add subject</Button></Space>}>
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         {([['Subjects', totals.subjects], ['Topics', totals.topics], ['Questions (not archived)', totals.questions]] as const).map(([t, v]) => (
           <Col key={t} xs={8}><Card size="small"><Statistic title={t} value={v} /></Card></Col>

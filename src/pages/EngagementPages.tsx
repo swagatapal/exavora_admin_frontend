@@ -4,6 +4,7 @@ import { patch, post, put, useAction, useGet } from '../api/hooks';
 import { api, API_URL } from '../api/client';
 import { RemoteSelect, StudentSelect } from '../components/FormFields';
 import { ResourcePage } from '../components/ResourcePage';
+import { DecksImport } from '../components/SectionImports';
 import { fmtDate, StatusTag, yesNo } from '../components/common';
 
 export function NotificationsPage() {
@@ -151,7 +152,7 @@ export function FlashcardsPage() {
   return (
     <ResourcePage cfg={{
       title: 'Flashcard decks', description: 'Topic-wise revision cards (premium feature).', listUrl: '/admin/flashcards', createUrl: '/admin/flashcards',
-      deleteUrl: (r: any) => `/admin/flashcards/${r._id}`, deleteLabel: 'Deactivate', drawerWidth: 760,
+      deleteUrl: (r: any) => `/admin/flashcards/${r._id}`, deleteLabel: 'Deactivate', drawerWidth: 760, toolbar: <DecksImport />,
       columns: [{ title: 'Deck', dataIndex: 'title' }, { title: 'Subject', render: (_, d: any) => d.subjectId?.name }, { title: 'Active', dataIndex: 'active', render: yesNo }],
       fields: [
         { name: 'title', label: 'Title', required: true }, { name: 'description', label: 'Description', type: 'textarea' },
