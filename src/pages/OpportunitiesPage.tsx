@@ -49,10 +49,11 @@ export function OpportunitiesPage() {
   const [cancelling, setCancelling] = useState<any>(null);
   const [note, setNote] = useState('');
   const { data: settings } = useGet<any>('/admin/settings');
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const quals = (settings?.radar?.qualifications ?? []).map((q: string) => ({ value: q, label: q }));
   const inv = { invalidate: ['/admin/opportunities'] };
   const review = useAction((id: string) => post(`/admin/opportunities/${id}/review`, {}), { success: 'Reviewed', ...inv });
+  const approve = useAction((id: string) => post(`/admin/opportunities/${id}/approve`, {}), { success: 'Approved and published', ...inv });
   const publish = useAction((id: string) => post(`/admin/opportunities/${id}/publish`, {}), { success: 'Published', ...inv });
   const cancel = useAction(({ id, note }: { id: string; note: string }) => post(`/admin/opportunities/${id}/cancel`, { note }), { success: 'Cancelled; followers notified', ...inv });
 
@@ -97,6 +98,7 @@ export function OpportunitiesPage() {
               <Button size="small" icon={<LinkOutlined />} href={r.sourceUrl} target="_blank" rel="noreferrer noopener" aria-label="Open official notice" />
             </Tooltip>
             {r.status === 'draft' && <Button size="small" icon={<CheckOutlined />} disabled={r.updatedBy?._id === user?._id} title={r.updatedBy?._id === user?._id ? 'Another person must review your edit' : undefined} onClick={() => review.mutate(r._id)}>Review</Button>}
+            {can('*') && r.status === 'draft' && <Button size="small" type="primary" icon={<CheckCircleOutlined />} onClick={() => approve.mutate(r._id)}>Approve</Button>}
             {r.status === 'reviewed' && <Button size="small" type="primary" icon={<SendOutlined />} onClick={() => publish.mutate(r._id)}>Publish</Button>}
             {r.status === 'published' && <Button size="small" danger icon={<StopOutlined />} onClick={() => { setNote(''); setCancelling(r); }}>Cancel notice</Button>}
           </Space>
