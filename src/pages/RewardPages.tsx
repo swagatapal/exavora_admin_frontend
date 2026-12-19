@@ -225,7 +225,7 @@ export function GiftCardsPage() {
       {
         key: 'history', label: 'Redemption history', children: (
           <ResourcePage cfg={{ title: 'Redemptions', listUrl: '/admin/gift-redemptions', fields: [], createUrl: '', columns: [
-            { title: 'Date', render: (_, r: any) => fmtDate(r.createdAt) }, { title: 'Student', render: (_, r: any) => r.userId?.email }, { title: 'Code', dataIndex: 'code' }, { title: 'Coins', dataIndex: 'coins' },
+            { title: 'Date', render: (_, r: any) => fmtDate(r.createdAt) }, { title: 'Student', render: (_, r: any) => r.userId ? `${r.userId.name ?? ''} ${r.userId.email ?? ''}`.trim() : '—' }, { title: 'Code', dataIndex: 'code' }, { title: 'Coins', dataIndex: 'coins' },
           ] }} />
         ),
       },
