@@ -101,7 +101,7 @@ function RuleRow({ path, onRemove }: { path: (string | number)[]; onRemove: () =
   const [filters, setFilters] = useState(false);
   const hasFilters = !!(rule.yearFrom || rule.yearTo || rule.source);
   const { data: stock } = useQuery({
-    queryKey: ['/admin/exams/stock', rule.subjectId, rule.topicId, rule.difficulty, rule.yearFrom, rule.yearTo, rule.source],
+    queryKey: ['/admin/exams/stock', rule.subjectId, rule.topicId, rule.difficulty, rule.bandMin, rule.bandMax, rule.yearFrom, rule.yearTo, rule.source],
     enabled: !!rule.subjectId,
     queryFn: () => post('/admin/exams/stock', { rules: [{ ...rule, count: rule.count || 1 }] }).then((r) => r[0] as { total: number; easy: number; medium: number; hard: number }),
   });
@@ -122,6 +122,9 @@ function RuleRow({ path, onRemove }: { path: (string | number)[]; onRemove: () =
         <Form.Item name={name('difficulty')} noStyle initialValue="mixed">
           <Select style={{ width: 150 }} options={[{ value: 'mixed', label: 'Paper mix' }, ...LEVELS.map((v) => ({ value: v, label: `Only ${v}` }))]} />
         </Form.Item>
+        <Tooltip title="Question band suggestions: TCS NQT / Infosys / SSC T1 = 1–3 (mostly 2) · TCS Digital / Bank PO = 2–4 · CAT / XAT = 3–5 (mostly 4) · beginner or diagnostic = 1–2. Leave empty to ignore band."><Tag>Band?</Tag></Tooltip>
+        <Form.Item name={name('bandMin')} noStyle><Select allowClear placeholder="Band from" style={{ width: 105 }} options={[1, 2, 3, 4, 5].map((v) => ({ value: v, label: `Band ≥ ${v}` }))} /></Form.Item>
+        <Form.Item name={name('bandMax')} noStyle><Select allowClear placeholder="Band to" style={{ width: 105 }} options={[1, 2, 3, 4, 5].map((v) => ({ value: v, label: `Band ≤ ${v}` }))} /></Form.Item>
         <Form.Item name={name('count')} noStyle rules={[{ required: true, message: 'Count' }]}><InputNumber min={1} max={500} placeholder="Count" suffix="Qs" style={{ width: 120 }} /></Form.Item>
         {stock && (
           <Tooltip title={`Published: ${stock.easy} easy · ${stock.medium} medium · ${stock.hard} hard${shortLevels.length ? `. Not enough ${shortLevels.join(', ')} for the mix: other levels fill the gap.` : ''}`}>

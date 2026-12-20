@@ -25,7 +25,16 @@ const SHORT_TYPES = [
 ];
 // what "Save & add next" keeps and the next "New question" starts with (status is never remembered: new ones start as drafts)
 const SETUP_KEY = 'exvora.question.setup';
-const KEEP = ['type', 'subjectId', 'topicId', 'difficulty', 'positiveMarks', 'negativeMarks', 'year', 'source', 'tags'] as const;
+// Absolute difficulty scale shared by every exam. Tag by how long a prepared student needs, not by which exam the question came from.
+const BAND_INFO = [
+  'Foundation · under 30s · basic formula, one step · SSC MTS/Group D, diagnostics',
+  'Standard · 30–60s · 1–2 steps · TCS NQT, Infosys, Wipro, SSC CGL T1, IBPS Clerk',
+  'Moderate · 1–2 min · needs a trick · TCS Digital, SSC CGL T2, Bank PO prelims, easy CAT',
+  'Hard · 2–3 min · strong concepts, several steps · CAT, XAT, TCS Prime, PO mains',
+  'Elite · 3+ min · top 5–10% only · top CAT/XAT percentile sets',
+];
+const BANDS = BAND_INFO.map((t, i) => ({ value: i + 1, label: `${i + 1} · ${t.split(' · ')[0]}`, title: t }));
+const KEEP = ['type', 'subjectId', 'topicId', 'difficulty', 'band', 'positiveMarks', 'negativeMarks', 'year', 'source', 'tags'] as const;
 const blankOptions = (type: string) => (type === 'assertion_reason' ? AR_OPTIONS.map((text, i) => ({ key: KEYS[i], text })) : KEYS.slice(0, 4).map((key) => ({ key, text: '' })));
 const remembered = (): { values: Record<string, any>; langs: string[] } => {
   try { return JSON.parse(localStorage.getItem(SETUP_KEY) ?? '') ?? { values: {}, langs: ['en'] }; } catch { return { values: {}, langs: ['en'] }; }
@@ -95,6 +104,7 @@ function QuestionEditor({ question, open, onClose }: { question: any | null; ope
   const [form] = Form.useForm();
   const type = Form.useWatch('type', form) ?? 'single';
   const subjectId = Form.useWatch('subjectId', form);
+  const bandNow: number | undefined = Form.useWatch('band', form);
   const correct: string[] = Form.useWatch('correctOptions', form) ?? [];
   const more = Form.useWatch([], form) ?? {};
   const { data: cfg } = useGet<any>('/config/app');
@@ -200,6 +210,7 @@ function QuestionEditor({ question, open, onClose }: { question: any | null; ope
             <Col xs={24} md={8}><Form.Item name="subjectId" label="Subject" rules={[{ required: true, message: 'Choose a subject' }]}><RemoteSelect url="/admin/subjects" onChange={(v) => { form.setFieldsValue({ subjectId: v, topicId: undefined }); }} /></Form.Item></Col>
             <Col xs={24} md={8}><Form.Item name="topicId" label="Topic">{subjectId ? <RemoteSelect url={`/subjects/${subjectId}/topics`} allowClear /> : <Select disabled placeholder="Choose a subject first" />}</Form.Item></Col>
             <Col xs={24} md={8}><Form.Item name="difficulty" label="Difficulty"><Segmented block options={DIFF} /></Form.Item></Col>
+            <Col xs={24} md={8}><Form.Item name="band" label="Band (1 foundation – 5 elite)" help={bandNow ? BAND_INFO[bandNow - 1] : "Time yourself: <30s=1, ~1min=2, ~2min=3, 2–3min=4, more=5. Unsure? pick the lower band."}><Select allowClear options={BANDS} placeholder="Not set" /></Form.Item></Col>
             <Col xs={12} md={4}><Form.Item name="positiveMarks" label="+ Marks"><InputNumber min={0} step={0.25} style={{ width: '100%' }} /></Form.Item></Col>
             <Col xs={12} md={4}><Form.Item name="negativeMarks" label="− Marks"><InputNumber min={0} step={0.25} style={{ width: '100%' }} /></Form.Item></Col>
             {type === 'passage' && <Col xs={24} md={16}><Form.Item name="passageGroup" label="Passage group" rules={[{ required: true, message: 'Questions on the same passage share one group key' }]} help="Same key for every question on this passage (kept by Save & add next)"><Input placeholder="e.g. cgl23-rc-1" /></Form.Item></Col>}
@@ -344,6 +355,7 @@ export function QuestionsPage() {
           <RemoteSelect url="/admin/subjects" placeholder="Subject" style={{ width: 190 }} value={filters.subjectId} onChange={(subjectId) => set({ subjectId, topicId: undefined })} />
           {filters.subjectId && <RemoteSelect url={`/subjects/${filters.subjectId}/topics`} placeholder="Topic" style={{ width: 200 }} value={filters.topicId} onChange={(topicId) => set({ topicId })} />}
           <Select placeholder="Difficulty" allowClear options={DIFF} style={{ width: 130 }} value={filters.difficulty} onChange={(difficulty) => set({ difficulty })} />
+          <Select placeholder="Band" allowClear options={BANDS} style={{ width: 120 }} value={filters.band} onChange={(band) => set({ band })} />
           <Select placeholder="Type" allowClear options={TYPES} style={{ width: 180 }} value={filters.type} onChange={(type) => set({ type })} />
           <Input placeholder="Tag" allowClear style={{ width: 130 }} value={filters.tag} onChange={(e) => set({ tag: e.target.value || undefined })} />
           {active > 0 && <Button type="link" onClick={() => { setFilters({}); setSearch(''); setPage((p) => ({ ...p, page: 1 })); }}>Clear filters ({active})</Button>}
@@ -369,6 +381,7 @@ export function QuestionsPage() {
           { title: 'Question', render: (_, q: any) => <Typography.Paragraph ellipsis={{ rows: 2 }} style={{ margin: 0, maxWidth: 520 }}>{preview(q).replace(/[*`>#|]/g, ' ')}</Typography.Paragraph> },
           { title: 'Subject / topic', render: (_, q: any) => <Space orientation="vertical" size={0}><Typography.Text>{q.subjectId?.name ?? '—'}</Typography.Text>{q.topicId && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{q.topicId.name}</Typography.Text>}</Space> },
           { title: 'Type', dataIndex: 'type', render: (t) => <Tag>{TYPES.find((x) => x.value === t)?.label}</Tag> },
+          { title: 'Band', dataIndex: 'band', render: (b) => b ?? '–' },
           { title: 'Difficulty', dataIndex: 'difficulty', render: (d) => <Tag color={DIFF_COLOR[d]}>{d}</Tag> },
           { title: 'Lang', render: (_, q: any) => Object.keys(q.translations ?? {}).join(', ').toUpperCase() },
           { title: 'Status', render: (_, q: any) => <Space size={4}><StatusTag s={q.status} />{q.version > 1 && <Typography.Text type="secondary" style={{ fontSize: 12 }}>v{q.version}</Typography.Text>}</Space> },
