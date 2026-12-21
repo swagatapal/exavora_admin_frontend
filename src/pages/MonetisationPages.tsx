@@ -96,6 +96,23 @@ const LIMITS: [string, string, string][] = [['tutorMessages', 'AI tutor messages
 export function PlansPage() {
   const { data: flags } = useGet<any[]>('/admin/features');
   const gated = (flags ?? []).map((f) => ({ value: f.key, label: `${f.name}${f.planGated ? '' : ' (not plan-gated: on for everyone, listing it here changes nothing)'}` }));
+  const byKey = new Map((flags ?? []).map((f) => [f.key, f]));
+  const nameOf = (k: string) => byKey.get(k)?.name ?? k;
+  // Paid-only features as readable tags; features open to everyone are folded into one chip so the table stays short.
+  const renderFeatures = (p: any) => {
+    const paid = p.features.filter((k: string) => !flags || byKey.get(k)?.planGated);
+    const open = p.features.filter((k: string) => flags && !byKey.get(k)?.planGated);
+    return (
+      <div style={{ maxWidth: 520 }}>
+        {open.length > 0 && (
+          <Tooltip title={open.map(nameOf).join(' · ')}>
+            <Tag color="green" style={{ marginBottom: 4 }}>{open.length} features open to everyone</Tag>
+          </Tooltip>
+        )}
+        {paid.length > 0 ? paid.map((k: string) => <Tag key={k} color="geekblue" style={{ marginBottom: 4 }}>{nameOf(k)}</Tag>) : <Typography.Text type="secondary">No paid-only features</Typography.Text>}
+      </div>
+    );
+  };
   return (
     <Tabs items={[
       {
@@ -105,9 +122,9 @@ export function PlansPage() {
             listUrl: '/admin/plans', createUrl: '/admin/plans', deleteUrl: (r: any) => `/admin/plans/${r._id}`, deleteLabel: 'Deactivate', drawerWidth: 640,
             columns: [
               { title: 'Plan', render: (_, p: any) => <Space>{p.name}{p.isDefault && <Tag color="blue">default</Tag>}{p.highlight && <Tag color="purple">highlighted</Tag>}</Space> },
-              { title: 'Code', dataIndex: 'code' }, { title: 'Price', render: (_, p: any) => (p.isDefault ? 'Free' : `${inr(p.priceInr)} / ${p.durationDays}d`) }, { title: 'Coins', dataIndex: 'coinPrice' },
+              { title: 'Code', dataIndex: 'code' }, { title: 'Price', render: (_, p: any) => <span style={{ whiteSpace: 'nowrap' }}>{p.isDefault ? 'Free' : `${inr(p.priceInr)} / ${p.durationDays}d`}</span> }, { title: 'Coins', dataIndex: 'coinPrice' },
               { title: 'Subscribers', dataIndex: 'activeSubscribers', render: (n: number) => n ?? 0 },
-              { title: 'Features', render: (_, p: any) => p.features.map((f: string) => <Tag key={f}>{f}</Tag>) },
+              { title: 'Features', render: (_, p: any) => renderFeatures(p) },
               { title: 'Allowances', render: (_, p: any) => LIMITS.filter(([k]) => p.limits?.[k] !== undefined).map(([k, , short]) => <div key={k}>{short}: {p.limits[k] === -1 ? '∞' : p.limits[k]}</div>) },
               { title: 'Active', dataIndex: 'active', render: yesNo },
             ],
