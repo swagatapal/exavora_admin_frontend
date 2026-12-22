@@ -24,6 +24,7 @@ export function SettingsPage() {
           <Form.Item name="supportEmail" label="Support email"><Input /></Form.Item>
           <Form.Item name="languages" label="Supported exam languages" help="ISO codes, e.g. en, hi, bn, ta"><Select mode="tags" /></Form.Item>
           <Form.Item name="maxDevices" label="Devices per student account" help="How many devices one account can be signed in on at once. A new sign-in beyond this asks the student first, then signs out the oldest device. Does not apply to admins." rules={[{ required: true }]}><InputNumber min={1} max={10} precision={0} /></Form.Item>
+          <Form.Item name="maxTargets" label="Target exams per student" help="How many target exams a student can pick at once (profile setup, edit profile, 'add as target'). Students already above a lowered limit keep their exams, but cannot add more." rules={[{ required: true }]}><InputNumber min={1} max={50} precision={0} /></Form.Item>
         </SettingsForm>
         <div style={{ height: 16 }} />
         <SettingsForm settingKey="general" title="Service status" extra={<NotifyButton kind="maintenance" label="Notify students: service down" />}>
