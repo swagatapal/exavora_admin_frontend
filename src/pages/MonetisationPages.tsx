@@ -282,6 +282,7 @@ export function OrdersPage() {
 const PLACEMENTS: [string, string, boolean][] = [
   ['home_banner', 'Home screen banner', false], ['discovery_native', 'Exam discovery native (every N cards)', true],
   ['package_native', 'Package listing native (every N cards)', true], ['result_banner', 'Result page banner', false],
+  ['feed_native', 'Question feed: one full-page ad after every N questions', true],
 ];
 
 export function AdsPage() {
@@ -307,7 +308,7 @@ export function AdsPage() {
               <Card size="small" title={label} style={{ marginBottom: 12 }}>
                 <Space>
                   <Form.Item name={['placements', key, 'enabled']} label="Enabled" valuePropName="checked"><Switch /></Form.Item>
-                  {everyN && <Form.Item name={['placements', key, 'everyN']} label="Every N cards"><InputNumber min={2} /></Form.Item>}
+                  {everyN && <Form.Item name={['placements', key, 'everyN']} label="Every N cards"><InputNumber min={2} max={50} /></Form.Item>}
                 </Space>
               </Card>
             </Col>
