@@ -231,10 +231,13 @@ export function LearningSettingsPage() {
       {
         key: 'feed', label: 'Question feed', children: (
           <SettingsForm settingKey="feed" title="Question feed" extra={<Typography.Text type="secondary">Off switch: Feature flags › Question feed. Ads between questions: Monetisation › Ads › Question feed.</Typography.Text>}>
+            <Typography.Paragraph type="secondary">
+              Who sees the correct answer and explanation after answering: the plans that include the feature <b>Question feed answers</b> (Monetisation › Plans; seeded into Premium).
+              Everyone else sees only right or wrong, with a prompt naming those plans. Turn its "plan-gated" off to show answers to everyone; switch it off to show them to no one (no prompt then).
+            </Typography.Paragraph>
             <Row gutter={16}>
-              <Col xs={24} md={8}><Form.Item name="revealAnswer" label="Show the correct answer and explanation after answering" valuePropName="checked" tooltip="Off: students only see right or wrong. A right answer still marks their own choice."><Switch /></Form.Item></Col>
-              <Col xs={24} md={8}><Form.Item name="skipPaidTests" label="Keep questions from paid and premium tests out" valuePropName="checked" tooltip="Questions listed in any paid or premium test. Rule-based papers pick questions at start, so they cannot be protected this way."><Switch /></Form.Item></Col>
-              <Col xs={24} md={8}><Form.Item name="skipUnreleasedTests" label="Keep questions from tests not held yet out" valuePropName="checked" tooltip="Draft tests, tests scheduled in the future, and tests whose results are not out yet."><Switch /></Form.Item></Col>
+              <Col xs={24} md={12}><Form.Item name="skipPaidTests" label="Keep questions from paid and premium tests out" valuePropName="checked" tooltip="Questions listed in any paid or premium test. Rule-based papers pick questions at start, so they cannot be protected this way."><Switch /></Form.Item></Col>
+              <Col xs={24} md={12}><Form.Item name="skipUnreleasedTests" label="Keep questions from tests not held yet out" valuePropName="checked" tooltip="Draft tests, tests scheduled in the future, and tests whose results are not out yet."><Switch /></Form.Item></Col>
             </Row>
           </SettingsForm>
         ),
