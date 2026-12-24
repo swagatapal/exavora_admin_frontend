@@ -84,6 +84,7 @@ function Rescoring() {
 
 export function QuestionReportsPage() {
   const [status, setStatus] = useState<string>('open');
+  const [source, setSource] = useState<string>('all');
   const nav = useNavigate();
   const { data: sum } = useGet<any>('/admin/question-reports/summary');
   return (
@@ -102,17 +103,22 @@ export function QuestionReportsPage() {
     )}
     <ResourcePage cfg={{
       title: 'Question reports',
-      description: 'Your reply goes to the student; the note stays internal.',
+      description: 'Reports from submitted tests and from the question feed. Your reply goes to the student; the note stays internal.',
       listUrl: '/admin/question-reports',
       createUrl: '', // staff review reports, they do not file them
-      params: status === 'all' ? {} : { status },
+      params: { ...(status === 'all' ? {} : { status }), ...(source === 'all' ? {} : { source }) },
       updateUrl: (r: any) => `/admin/question-reports/${r._id}`,
-      toolbar: <Segmented value={status} onChange={(v) => setStatus(String(v))} options={[{ value: 'open', label: 'Open' }, { value: 'triaged', label: 'Triaged' }, { value: 'resolved', label: 'Resolved' }, { value: 'rejected', label: 'Rejected' }, { value: 'all', label: 'All' }]} />,
+      toolbar: (
+        <Space wrap>
+          <Segmented value={status} onChange={(v) => setStatus(String(v))} options={[{ value: 'open', label: 'Open' }, { value: 'triaged', label: 'Triaged' }, { value: 'resolved', label: 'Resolved' }, { value: 'rejected', label: 'Rejected' }, { value: 'all', label: 'All' }]} />
+          <Segmented value={source} onChange={(v) => setSource(String(v))} options={[{ value: 'all', label: 'All sources' }, { value: 'attempt', label: 'From tests' }, { value: 'feed', label: 'From question feed' }]} />
+        </Space>
+      ),
       columns: [
         { title: 'Reported', width: 150, render: (_, r: any) => fmtDate(r.createdAt) },
         { title: 'Question', render: (_, r: any) => <Space direction="vertical" size={0}><Typography.Text>{r.question || '—'}</Typography.Text><Typography.Text type="secondary" style={{ fontSize: 12 }}>v{r.questionVersion} reported · now v{r.currentVersion ?? '?'}{r.openReportsOnQuestion > 1 ? ` · ${r.openReportsOnQuestion} open reports` : ''}</Typography.Text></Space> },
         { title: 'Problem', width: 170, render: (_, r: any) => <Space direction="vertical" size={0}><Tag>{label(r.category)}</Tag>{r.description ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.description}</Typography.Text> : null}</Space> },
-        { title: 'Student', width: 120, render: (_, r: any) => r.userId?.name ?? '—' },
+        { title: 'Student', width: 130, render: (_, r: any) => <Space direction="vertical" size={0}><span>{r.userId?.name ?? '—'}</span><Tag color={r.source === 'feed' ? 'purple' : 'default'} style={{ marginTop: 2 }}>{r.source === 'feed' ? 'Question feed' : 'Test'}</Tag></Space> },
         { title: 'Status', width: 140, render: (_, r: any) => <Space direction="vertical" size={0}><Tag color={STATUS_COLOR[r.status]}>{r.status}</Tag>{r.outcome ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.outcome.replace('_', ' ')} · {r.reviewerId?.name ?? ''}</Typography.Text> : null}</Space> },
       ],
       rowActions: (r: any) => (
