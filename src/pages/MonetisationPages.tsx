@@ -288,18 +288,23 @@ const PLACEMENTS: [string, string, boolean][] = [
 export function AdsPage() {
   const { data: stats } = useGet<any>('/admin/ads/stats');
   const byDate = Object.values((stats?.rows ?? []).reduce((acc: any, r: any) => {
-    acc[r.date] ??= { date: r.date, impressions: 0, clicks: 0 };
-    acc[r.date].impressions += r.impressions;
+    acc[r.date] ??= { date: r.date, app: 0, web: 0, clicks: 0 };
+    acc[r.date].web += r.web?.impressions ?? 0;
+    acc[r.date].app += r.impressions - (r.web?.impressions ?? 0);
     acc[r.date].clicks += r.clicks;
     return acc;
   }, {}));
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <Row gutter={[16, 16]}>
-        {[['Impressions (30d)', stats?.impressions], ['Clicks', stats?.clicks], ['Rewarded ads watched', stats?.rewardedCompletions], ['Estimated revenue', inr(stats?.estimatedRevenueInr)]].map(([t, v]) => (
-          <Col key={t} xs={12} md={6}><Card><Statistic title={t} value={v ?? 0} /></Card></Col>
+        {[
+          ['Impressions (30d)', stats?.impressions], ['App impressions', (stats?.impressions ?? 0) - (stats?.web?.impressions ?? 0)],
+          ['Website impressions', stats?.web?.impressions], ['Clicks', stats?.clicks],
+          ['Rewarded ads watched', stats?.rewardedCompletions], ['Estimated revenue', inr(stats?.estimatedRevenueInr)],
+        ].map(([t, v]) => (
+          <Col key={t} xs={12} md={8} xl={4}><Card><Statistic title={t} value={v ?? 0} /></Card></Col>
         ))}
-        <Col xs={24}><Card title="Ad impressions"><SeriesChart data={byDate as any[]} keys={[{ key: 'impressions', label: 'Impressions' }, { key: 'clicks', label: 'Clicks' }]} /></Card></Col>
+        <Col xs={24}><Card title="Ad impressions"><SeriesChart data={byDate as any[]} keys={[{ key: 'app', label: 'App' }, { key: 'web', label: 'Website' }, { key: 'clicks', label: 'Clicks' }]} /></Card></Col>
       </Row>
       <SettingsForm settingKey="ads" title="Ad placements" extra={<Typography.Text type="secondary">Never shown during exams or on instructions. Ad-free plans hide all ads.</Typography.Text>}>
         <Row gutter={16}>
