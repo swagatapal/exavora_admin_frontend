@@ -330,6 +330,13 @@ export function AdsPage() {
               </Card>
             </Col>
           ))}
+          <Col xs={24} md={12}>
+            <Card size="small" title="Google AdSense — website" extra={<Typography.Text type="secondary">Same placements as the app; no rewarded ads on the web</Typography.Text>}>
+              <Form.Item name={['unitIds', 'web', 'client']} label="Publisher ID" rules={[{ pattern: /^ca-pub-\d{10,20}$/, message: 'Looks like ca-pub-1234567890123456' }]}><Input placeholder="ca-pub-…" /></Form.Item>
+              <Form.Item name={['unitIds', 'web', 'banner']} label="Banner slot ID (home, result)" extra="A display ad unit" rules={[{ pattern: /^\d{5,20}$/, message: 'Digits only' }]}><Input placeholder="1234567890" /></Form.Item>
+              <Form.Item name={['unitIds', 'web', 'native']} label="List slot ID (exam list, packages, question feed)" extra="A display ad unit" rules={[{ pattern: /^\d{5,20}$/, message: 'Digits only' }]}><Input placeholder="1234567890" /></Form.Item>
+            </Card>
+          </Col>
         </Row>
       </SettingsForm>
     </Space>
