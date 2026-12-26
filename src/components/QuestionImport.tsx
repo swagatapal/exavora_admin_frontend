@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Checkbox, Col, Input, InputNumber, Row, Segmented, Select, Typography } from 'antd';
 import { useGet } from '../api/hooks';
 import { bullets, JsonImport, ListPreview, type ImportConfig, type ListReport } from './JsonImport';
-import { QuestionPreview, TYPES } from './QuestionPreview';
+import { BAND_INFO, QuestionPreview, TYPES } from './QuestionPreview';
 
 /**
  * Paste-JSON import for the question bank. The ChatGPT prompt is built from the choices above it (subject, topic,
@@ -12,7 +12,7 @@ import { QuestionPreview, TYPES } from './QuestionPreview';
 type QReport = ListReport<{ question?: any }>;
 type Setup = {
   mode: 'convert' | 'write'; subject?: string; topic?: string; types: string[]; langs: string[];
-  difficulty?: string; marks: number; negative: number; source?: string; year?: number; count: number;
+  difficulty?: string; band?: number; marks: number; negative: number; source?: string; year?: number; count: number;
 };
 const KEY = 'exvora.questionImport.setup';
 const START: Setup = { mode: 'convert', types: ['single'], langs: ['en'], marks: 1, negative: 0, count: 20 };
@@ -56,6 +56,10 @@ export const SAMPLE: Record<string, (hi: boolean) => object> = {
   }),
 };
 
+// the band scale spelled out for ChatGPT, shared with the paper importer's prompt
+export const BAND_RULE = `- "band": 1 to 5, how hard the question is on one scale for every exam, judged by the time a prepared student needs (not by which exam it came from). Unsure between two? pick the lower.
+${BAND_INFO.map((t, i) => `  ${i + 1} = ${t}`).join('\n')}`;
+
 export const RULE: Record<string, string> = {
   single: '- Single correct: "options" is 2 to 8 texts in order (A, B, C, …) and "answer" is the one correct letter, e.g. "B".',
   multiple: '- Multiple correct (more than one option is right): add "type": "multiple" and give every correct letter, e.g. "answer": ["A", "C"].',
@@ -80,9 +84,9 @@ function useQuestionGuide() {
   const hi = extra.includes('hi');
 
   const defaults = Object.fromEntries(Object.entries({
-    subject: subject?.name, topic, difficulty: s.difficulty, marks: s.marks, negative: s.negative, source: s.source || undefined, year: s.year || undefined,
+    subject: subject?.name, topic, difficulty: s.difficulty, band: s.band, marks: s.marks, negative: s.negative, source: s.source || undefined, year: s.year || undefined,
   }).filter(([, v]) => v !== undefined && v !== ''));
-  const example = { defaults, questions: types.map((t) => SAMPLE[t](hi)) };
+  const example = { defaults, questions: types.map((t) => (s.band ? SAMPLE[t](hi) : { band: 2, ...SAMPLE[t](hi) })) };
   const allSubjects = (subjects ?? []).map((x) => `${x.name}${x.topics?.length ? `: ${x.topics.map((t: any) => t.name).join(', ')}` : ' (no topics)'}`);
   const typeNames = types.map((t) => TYPES.find((x) => x.value === t)?.label.toLowerCase()).join(', ');
 
@@ -95,10 +99,10 @@ Format:
 ${JSON.stringify(example, null, 2)}
 
 Rules:
-- "defaults" applies to every question: keep it exactly as given. A question may override "difficulty" (easy, medium or hard), "marks", "negative", "tags" or "topic".
+- "defaults" applies to every question: keep it exactly as given. A question may override "difficulty" (easy, medium or hard), "band", "marks", "negative", "tags" or "topic".
 ${subject
     ? (topic ? '' : `- "topic" on each question, copied exactly from this list (leave it out if none fits):\n${bullets(topics, '  (this subject has no topics yet: leave "topic" out)')}\n`)
-    : `- "subject" and "topic" on each question, copied exactly from this list (subject: topics):\n${bullets(allSubjects, '  (no subjects yet)')}\n`}${s.difficulty ? '' : '- "difficulty" on each question: easy, medium or hard.\n'}- Question types to use: ${typeNames}. Only these:
+    : `- "subject" and "topic" on each question, copied exactly from this list (subject: topics):\n${bullets(allSubjects, '  (no subjects yet)')}\n`}${s.difficulty ? '' : '- "difficulty" on each question: easy, medium or hard.\n'}${s.band ? '' : `${BAND_RULE}\n`}- Question types to use: ${typeNames}. Only these:
 ${types.map((t) => RULE[t]).join('\n')}
 ${s.mode === 'convert'
     ? '- Keep each question\'s wording; fix only obvious typos. Take answers from the answer key I give. If a question has no answer in my material, solve it carefully, and leave it out if you are not certain.'
@@ -123,7 +127,9 @@ ${s.mode === 'convert' ? '\nQuestions and answer key:\n<paste the questions here
         onChange={(v) => set({ subject: v, topic: undefined })} options={(subjects ?? []).map((x) => ({ value: x.name, label: x.name }))} /></Col>
       <Col xs={24} md={8}>{label('Topic')}<Select allowClear showSearch style={{ width: '100%' }} placeholder={subject ? 'ChatGPT picks from the list' : 'Choose a subject first'} disabled={!subject}
         value={topic} onChange={(v) => set({ topic: v })} options={topics.map((t) => ({ value: t, label: t }))} /></Col>
-      <Col xs={24} md={8}>{label('Difficulty')}<Select allowClear style={{ width: '100%' }} placeholder="ChatGPT decides per question" value={s.difficulty}
+      <Col xs={24} md={4}>{label('Band')}<Select allowClear style={{ width: '100%' }} placeholder="ChatGPT decides" value={s.band}
+        onChange={(v) => set({ band: v })} options={BAND_INFO.map((t, i) => ({ value: i + 1, label: `${i + 1} · ${t.split(' · ')[0]}`, title: t }))} /></Col>
+      <Col xs={24} md={4}>{label('Difficulty')}<Select allowClear style={{ width: '100%' }} placeholder="ChatGPT decides per question" value={s.difficulty}
         onChange={(v) => set({ difficulty: v })} options={['easy', 'medium', 'hard'].map((d) => ({ value: d, label: d }))} /></Col>
       <Col xs={24}>{label('Question types (the prompt explains only these)')}<br />
         <Checkbox.Group value={types} onChange={(v) => set({ types: v as string[] })} options={TYPES.map((t) => ({ value: t.value, label: t.label }))} /></Col>

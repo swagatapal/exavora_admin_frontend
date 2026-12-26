@@ -282,23 +282,29 @@ export function OrdersPage() {
 const PLACEMENTS: [string, string, boolean][] = [
   ['home_banner', 'Home screen banner', false], ['discovery_native', 'Exam discovery native (every N cards)', true],
   ['package_native', 'Package listing native (every N cards)', true], ['result_banner', 'Result page banner', false],
+  ['feed_native', 'Question feed: one full-page ad after every N questions', true],
 ];
 
 export function AdsPage() {
   const { data: stats } = useGet<any>('/admin/ads/stats');
   const byDate = Object.values((stats?.rows ?? []).reduce((acc: any, r: any) => {
-    acc[r.date] ??= { date: r.date, impressions: 0, clicks: 0 };
-    acc[r.date].impressions += r.impressions;
+    acc[r.date] ??= { date: r.date, app: 0, web: 0, clicks: 0 };
+    acc[r.date].web += r.web?.impressions ?? 0;
+    acc[r.date].app += r.impressions - (r.web?.impressions ?? 0);
     acc[r.date].clicks += r.clicks;
     return acc;
   }, {}));
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <Row gutter={[16, 16]}>
-        {[['Impressions (30d)', stats?.impressions], ['Clicks', stats?.clicks], ['Rewarded ads watched', stats?.rewardedCompletions], ['Estimated revenue', inr(stats?.estimatedRevenueInr)]].map(([t, v]) => (
-          <Col key={t} xs={12} md={6}><Card><Statistic title={t} value={v ?? 0} /></Card></Col>
+        {[
+          ['Impressions (30d)', stats?.impressions], ['App impressions', (stats?.impressions ?? 0) - (stats?.web?.impressions ?? 0)],
+          ['Website impressions', stats?.web?.impressions], ['Clicks', stats?.clicks],
+          ['Rewarded ads watched', stats?.rewardedCompletions], ['Estimated revenue', inr(stats?.estimatedRevenueInr)],
+        ].map(([t, v]) => (
+          <Col key={t} xs={12} md={8} xl={4}><Card><Statistic title={t} value={v ?? 0} /></Card></Col>
         ))}
-        <Col xs={24}><Card title="Ad impressions"><SeriesChart data={byDate as any[]} keys={[{ key: 'impressions', label: 'Impressions' }, { key: 'clicks', label: 'Clicks' }]} /></Card></Col>
+        <Col xs={24}><Card title="Ad impressions"><SeriesChart data={byDate as any[]} keys={[{ key: 'app', label: 'App' }, { key: 'web', label: 'Website' }, { key: 'clicks', label: 'Clicks' }]} /></Card></Col>
       </Row>
       <SettingsForm settingKey="ads" title="Ad placements" extra={<Typography.Text type="secondary">Never shown during exams or on instructions. Ad-free plans hide all ads.</Typography.Text>}>
         <Row gutter={16}>
@@ -307,7 +313,7 @@ export function AdsPage() {
               <Card size="small" title={label} style={{ marginBottom: 12 }}>
                 <Space>
                   <Form.Item name={['placements', key, 'enabled']} label="Enabled" valuePropName="checked"><Switch /></Form.Item>
-                  {everyN && <Form.Item name={['placements', key, 'everyN']} label="Every N cards"><InputNumber min={2} /></Form.Item>}
+                  {everyN && <Form.Item name={['placements', key, 'everyN']} label="Every N cards"><InputNumber min={2} max={50} /></Form.Item>}
                 </Space>
               </Card>
             </Col>
@@ -329,6 +335,13 @@ export function AdsPage() {
               </Card>
             </Col>
           ))}
+          <Col xs={24} md={12}>
+            <Card size="small" title="Google AdSense — website" extra={<Typography.Text type="secondary">Same placements as the app; no rewarded ads on the web</Typography.Text>}>
+              <Form.Item name={['unitIds', 'web', 'client']} label="Publisher ID" rules={[{ pattern: /^ca-pub-\d{10,20}$/, message: 'Looks like ca-pub-1234567890123456' }]}><Input placeholder="ca-pub-…" /></Form.Item>
+              <Form.Item name={['unitIds', 'web', 'banner']} label="Banner slot ID (home, result)" extra="A display ad unit" rules={[{ pattern: /^\d{5,20}$/, message: 'Digits only' }]}><Input placeholder="1234567890" /></Form.Item>
+              <Form.Item name={['unitIds', 'web', 'native']} label="List slot ID (exam list, packages, question feed)" extra="A display ad unit" rules={[{ pattern: /^\d{5,20}$/, message: 'Digits only' }]}><Input placeholder="1234567890" /></Form.Item>
+            </Card>
+          </Col>
         </Row>
       </SettingsForm>
     </Space>

@@ -7,7 +7,7 @@ import { CheckOutlined, DownloadOutlined, EditOutlined, EyeOutlined, HistoryOutl
 import { api, errorMessage } from '../api/client';
 import { post, patch, useAction, useGet } from '../api/hooks';
 import { ImageInput, RemoteSelect } from '../components/FormFields';
-import { QuestionPreview, TYPES } from '../components/QuestionPreview';
+import { BAND_INFO, QuestionPreview, TYPES } from '../components/QuestionPreview';
 import { QuestionsImport } from '../components/QuestionImport';
 import { fmtDate, StatusTag } from '../components/common';
 
@@ -25,14 +25,6 @@ const SHORT_TYPES = [
 ];
 // what "Save & add next" keeps and the next "New question" starts with (status is never remembered: new ones start as drafts)
 const SETUP_KEY = 'exvora.question.setup';
-// Absolute difficulty scale shared by every exam. Tag by how long a prepared student needs, not by which exam the question came from.
-const BAND_INFO = [
-  'Foundation · under 30s · basic formula, one step · SSC MTS/Group D, diagnostics',
-  'Standard · 30–60s · 1–2 steps · TCS NQT, Infosys, Wipro, SSC CGL T1, IBPS Clerk',
-  'Moderate · 1–2 min · needs a trick · TCS Digital, SSC CGL T2, Bank PO prelims, easy CAT',
-  'Hard · 2–3 min · strong concepts, several steps · CAT, XAT, TCS Prime, PO mains',
-  'Elite · 3+ min · top 5–10% only · top CAT/XAT percentile sets',
-];
 const BANDS = BAND_INFO.map((t, i) => ({ value: i + 1, label: `${i + 1} · ${t.split(' · ')[0]}`, title: t }));
 const KEEP = ['type', 'subjectId', 'topicId', 'difficulty', 'band', 'positiveMarks', 'negativeMarks', 'year', 'source', 'tags'] as const;
 const blankOptions = (type: string) => (type === 'assertion_reason' ? AR_OPTIONS.map((text, i) => ({ key: KEYS[i], text })) : KEYS.slice(0, 4).map((key) => ({ key, text: '' })));
