@@ -2,6 +2,14 @@ import { Alert, Card, Space, Table, Tabs, Tag } from 'antd';
 import { CheckCircleFilled } from '@ant-design/icons';
 import { RichPreview } from './RichPreview';
 
+// Absolute difficulty scale shared by every exam. Tag by how long a prepared student needs, not by which exam the question came from.
+export const BAND_INFO = [
+  'Foundation · under 30s · basic formula, one step · SSC MTS/Group D, diagnostics',
+  'Standard · 30–60s · 1–2 steps · TCS NQT, Infosys, Wipro, SSC CGL T1, IBPS Clerk',
+  'Moderate · 1–2 min · needs a trick · TCS Digital, SSC CGL T2, Bank PO prelims, easy CAT',
+  'Hard · 2–3 min · strong concepts, several steps · CAT, XAT, TCS Prime, PO mains',
+  'Elite · 3+ min · top 5–10% only · top CAT/XAT percentile sets',
+];
 export const TYPES = [
   { value: 'single', label: 'Single correct' }, { value: 'multiple', label: 'Multiple correct' }, { value: 'numerical', label: 'Numerical' },
   { value: 'assertion_reason', label: 'Assertion & reason' }, { value: 'match', label: 'Match the following' }, { value: 'passage', label: 'Passage based' },

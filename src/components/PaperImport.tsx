@@ -4,7 +4,7 @@ import { Card, Checkbox, Col, Descriptions, Input, Row, Select, Table, Typograph
 import { useGet } from '../api/hooks';
 import { bullets, JsonImport, ListPreview, useCategoryPaths, type ImportConfig, type ListReport } from './JsonImport';
 import { QuestionPreview } from './QuestionPreview';
-import { LANG_NAME, RULE, SAMPLE } from './QuestionImport';
+import { BAND_RULE, LANG_NAME, RULE, SAMPLE } from './QuestionImport';
 
 /**
  * A whole previous-year paper in one paste: the exam, its sections in order and every question. Questions already in
@@ -38,7 +38,7 @@ function usePaperGuide() {
     exam: { title: 'SSC CGL 2023 Tier 1 (14 July, Shift 1)', category: s.category ?? paths[0] ?? 'SSC > CGL', type: s.type, duration: 60, languages: ['en', ...extra] },
     defaults: { year: 2023, source: s.source || 'SSC CGL 2023 Tier 1' },
     sections: [
-      { name: 'Quantitative Aptitude', subject: maths, marks: 2, negative: 0.5, questions: [{ ...SAMPLE.single(hi), difficulty: 'easy' }, { ...SAMPLE.numerical(hi), difficulty: 'medium' }] },
+      { name: 'Quantitative Aptitude', subject: maths, marks: 2, negative: 0.5, questions: [{ ...SAMPLE.single(hi), difficulty: 'easy', band: 1 }, { ...SAMPLE.numerical(hi), difficulty: 'medium', band: 2 }] },
       { name: 'English Comprehension', subject: english, marks: 2, negative: 0.5, questions: [SAMPLE.passage(hi)] },
     ],
   };
@@ -56,6 +56,7 @@ ${s.category ? `- "exam.category": exactly "${s.category}".` : `- "exam.category
 ${bullets(subjectList, '  (no subjects yet)')}
 - Every question of the paper, in the paper's order and with its wording; fix only obvious typos. Never leave a question out and never add one.
 - "topic" on each question, copied exactly from its subject's topics above (leave it out if none fits). "difficulty" on each: easy, medium or hard.
+${BAND_RULE}
 - Answers from the official answer key I give. If a question has no answer in my material, solve it carefully; if you are not certain, still include it and add "tags": ["check answer"].
 - A question that needs a figure: keep it, describe the figure in words if you can, and add "tags": ["needs image"] so it is completed by hand.
 - Question shapes:
