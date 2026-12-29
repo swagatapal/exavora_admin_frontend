@@ -199,7 +199,7 @@ function TopicsPanel({ subject, canEdit, allTopics }: { subject: Subject; canEdi
           </Space.Compact>
         )}
       </Space>
-      <Table<Topic> size="middle" rowKey="_id" pagination={false} dataSource={shown} tableLayout="fixed" scroll={{ x: 720 }}
+      <Table<Topic> size="middle" rowKey="_id" pagination={false} dataSource={shown} tableLayout="fixed" scroll={{ x: 720 }} sticky={{ offsetHeader: 64 }}
         locale={{ emptyText: <Empty description={query ? 'No topic matches' : 'No topics yet. Add the first one above.'} /> }}
         columns={[
           { title: '#', width: 48, render: (_, __, i) => <Typography.Text type="secondary">{i + 1}</Typography.Text> },
@@ -266,7 +266,7 @@ export function SubjectsPage() {
       </Row>
       {subjects.length === 0 ? <Empty description="No subjects yet" /> : (
         <Row gutter={[16, 16]}>
-          <Col xs={24} md={9} lg={7}>
+          <Col xs={24} md={9} lg={7} className="ex-split-side">
             <Input.Search allowClear placeholder="Search subjects" value={query} onChange={(e) => setQuery(e.target.value)} style={{ marginBottom: 8 }} />
             <List className="ex-split-list" dataSource={shown} locale={{ emptyText: 'No subject matches' }} renderItem={(s) => {
               const active = s._id === selected?._id;
@@ -282,7 +282,7 @@ export function SubjectsPage() {
               );
             }} />
           </Col>
-          <Col xs={24} md={15} lg={17} className="ex-split-pane">
+          <Col xs={24} md={15} lg={17}>
             {selected && (
               <Card size="small"
                 title={<Space><Avatar shape="square" src={selected.iconUrl || undefined} icon={!selected.iconUrl && <BookOutlined />} /><Typography.Text strong style={{ fontSize: 16 }}>{selected.name}</Typography.Text>

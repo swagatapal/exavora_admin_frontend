@@ -36,10 +36,10 @@ a:focus-visible, [role='button']:focus-visible, .ant-menu-item:focus-visible, .a
 .ex-content { padding: 24px; max-width: 1600px; width: 100%; margin: 0 auto; box-sizing: border-box; }
 .ex-page { animation: ex-in .2s var(--ex-ease) both; }
 @media (max-width: 991px) { .ex-content { padding: 12px; } .ex-header { padding-inline: 12px !important; } }
-/* two-pane pages (Subjects & topics): the list scrolls in its own box, the detail pane stays below the header */
+/* two-pane pages (Subjects & topics): the side list stays in view at full screen height and scrolls on its own; the detail pane scrolls with the page */
 @media (min-width: 768px) {
-  .ex-split-list { max-height: calc(100vh - 300px); overflow-y: auto; padding-right: 4px; }
-  .ex-split-pane { position: sticky; top: 80px; align-self: flex-start; }
+  .ex-split-side { position: sticky; top: 80px; align-self: flex-start; } /* 64px header + 16px gap */
+  .ex-split-list { max-height: calc(100vh - 80px - 40px - 24px); overflow-y: auto; padding-right: 4px; } /* minus search box and bottom gap */
 }
 
 /* ---------- Surfaces ---------- */

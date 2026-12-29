@@ -33,8 +33,10 @@ const MAX_CHARS = 1_900_000; // the API takes 2 MB of JSON
 
 /** Accepts what ChatGPT usually replies with: the JSON, maybe inside a ```json block with text around it. */
 function parse(text: string, listKey?: string): { data?: unknown; error?: string } {
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const src = (fenced ? fenced[1] : text).trim();
+  const raw = text.trim();
+  // only a fence at the start of a line wraps the reply: ``` inside a JSON string (code in a question) sits mid-line, as JSON strings hold no raw newlines
+  const fenced = /^[[{]/.test(raw) ? null : raw.match(/^```[\w-]*[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```/m);
+  const src = (fenced ? fenced[1] : raw).trim();
   if (!src) return { error: 'Paste the JSON first' };
   try {
     const data = JSON.parse(src);
