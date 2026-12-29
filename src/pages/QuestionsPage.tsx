@@ -306,6 +306,9 @@ export function QuestionsPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState({ page: 1, limit: 20 });
   const [selected, setSelected] = useState<string[]>([]);
+  // every question matching the filters, on all pages (the server applies the filter, not a list of ids)
+  const [allMatching, setAllMatching] = useState(false);
+  const { modal } = App.useApp();
   const [editing, setEditing] = useState<{ q: any | null } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [dupOpen, setDupOpen] = useState(false);
@@ -314,14 +317,28 @@ export function QuestionsPage() {
   const counts = [useStatusCount(), useStatusCount('published'), useStatusCount('draft'), useStatusCount('archived')];
   const { data: dups } = useGet<any[]>(dupOpen ? '/admin/questions/duplicates' : null);
   const { data: revisions } = useGet<any[]>(revFor ? `/admin/questions/${revFor}/revisions` : null);
-  const bulk = useAction((status: string) => post('/admin/questions/bulk-status', { ids: selected, status }), { success: 'Updated', invalidate: ['/admin/questions'] });
+  const bulk = useAction((status: string) => post('/admin/questions/bulk-status', allMatching ? { filter: filters, status } : { ids: selected, status }), { success: 'Updated', invalidate: ['/admin/questions'] });
+  const items: any[] = data?.items ?? [];
+  const total: number = data?.total ?? 0;
+  const pageAll = items.length > 0 && items.every((q) => selected.includes(q._id));
+  const clearSelection = () => { setSelected([]); setAllMatching(false); };
+  const runBulk = (status: 'published' | 'draft' | 'archived') => {
+    if (!allMatching) return bulk.mutate(status, { onSuccess: clearSelection });
+    const verb = { published: 'Publish', draft: 'Move to draft', archived: 'Archive' }[status];
+    modal.confirm({
+      title: `${verb}: ${total.toLocaleString('en-IN')} questions?`,
+      content: 'This changes every question that matches the current filters, on all pages, not only the ones on screen.',
+      okText: verb, okButtonProps: { danger: status === 'archived' },
+      onOk: () => bulk.mutateAsync(status).then(clearSelection).catch(() => undefined),
+    });
+  };
   const openQuestion = async (id: string) => setEditing({ q: (await api.get(`/admin/questions/${id}`)).data });
   // deep link from Question reports: /questions?edit=<id>
   useEffect(() => {
     const id = params.get('edit');
     if (id) openQuestion(id).catch(() => undefined);
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (patchF: Record<string, any>) => { setFilters((f) => ({ ...f, ...patchF })); setPage((p) => ({ ...p, page: 1 })); };
+  const set = (patchF: Record<string, any>) => { setFilters((f) => ({ ...f, ...patchF })); setPage((p) => ({ ...p, page: 1 })); setAllMatching(false); };
   const active = Object.values(filters).filter((v) => v !== undefined && v !== '').length;
 
   return (
@@ -350,22 +367,29 @@ export function QuestionsPage() {
           <Select placeholder="Band" allowClear options={BANDS} style={{ width: 120 }} value={filters.band} onChange={(band) => set({ band })} />
           <Select placeholder="Type" allowClear options={TYPES} style={{ width: 180 }} value={filters.type} onChange={(type) => set({ type })} />
           <Input placeholder="Tag" allowClear style={{ width: 130 }} value={filters.tag} onChange={(e) => set({ tag: e.target.value || undefined })} />
-          {active > 0 && <Button type="link" onClick={() => { setFilters({}); setSearch(''); setPage((p) => ({ ...p, page: 1 })); }}>Clear filters ({active})</Button>}
+          {active > 0 && <Button type="link" onClick={() => { setFilters({}); setSearch(''); setPage((p) => ({ ...p, page: 1 })); setAllMatching(false); }}>Clear filters ({active})</Button>}
         </Space>
       </Card>
-      {selected.length > 0 && (
+      {(selected.length > 0 || allMatching) && (
         <Alert type="info" style={{ marginBottom: 12 }} message={
           <Space wrap>
-            <Typography.Text strong>{selected.length} selected</Typography.Text>
-            <Button size="small" type="primary" onClick={() => bulk.mutate('published', { onSuccess: () => setSelected([]) })}>Publish</Button>
-            <Button size="small" onClick={() => bulk.mutate('draft', { onSuccess: () => setSelected([]) })}>Move to draft</Button>
-            <Button size="small" danger onClick={() => bulk.mutate('archived', { onSuccess: () => setSelected([]) })}>Archive</Button>
-            <Button size="small" type="link" onClick={() => setSelected([])}>Clear selection</Button>
+            <Typography.Text strong>
+              {allMatching ? `All ${total.toLocaleString('en-IN')} ${filters.status === 'draft' ? 'drafts' : 'matching questions'} selected` : `${selected.length} selected`}
+            </Typography.Text>
+            <Button size="small" type="primary" loading={bulk.isPending} onClick={() => runBulk('published')}>Publish</Button>
+            <Button size="small" disabled={bulk.isPending} onClick={() => runBulk('draft')}>Move to draft</Button>
+            <Button size="small" danger disabled={bulk.isPending} onClick={() => runBulk('archived')}>Archive</Button>
+            {!allMatching && pageAll && total > items.length && (
+              <Button size="small" type="link" onClick={() => setAllMatching(true)}>
+                Select all {total.toLocaleString('en-IN')} {filters.status === 'draft' ? 'drafts' : 'matching questions'}
+              </Button>
+            )}
+            <Button size="small" type="link" onClick={clearSelection}>Clear selection</Button>
           </Space>
         } />
       )}
-      <Table rowKey="_id" loading={isLoading} dataSource={data?.items ?? []} scroll={{ x: true }}
-        rowSelection={{ selectedRowKeys: selected, onChange: (k) => setSelected(k as string[]) }}
+      <Table rowKey="_id" loading={isLoading} dataSource={items} scroll={{ x: true }}
+        rowSelection={{ selectedRowKeys: allMatching ? items.map((q) => q._id) : selected, onChange: (k) => { setAllMatching(false); setSelected(k as string[]); } }}
         expandable={{ expandedRowRender: (q: any) => <div style={{ maxWidth: 760 }}><QuestionPreview values={q} langs={Object.keys(q.translations ?? { en: {} })} /></div> }}
         pagination={{ current: page.page, pageSize: page.limit, total: data?.total, showSizeChanger: true, showTotal: (t) => `${t.toLocaleString('en-IN')} questions`, onChange: (p, l) => setPage({ page: p, limit: l }) }}
         locale={{ emptyText: active ? 'No questions match these filters' : 'No questions yet' }}
