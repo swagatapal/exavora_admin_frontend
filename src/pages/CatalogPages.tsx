@@ -194,18 +194,19 @@ function TopicsPanel({ subject, canEdit, allTopics }: { subject: Subject; canEdi
         <Input.Search allowClear placeholder="Search topics" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: 240 }} />
         {canEdit && (
           <Space.Compact>
-            <Input placeholder="New topic name" value={name} onChange={(e) => setName(e.target.value)} onPressEnter={() => name.trim() && add.mutate(undefined, { onSuccess: () => setName('') })} style={{ width: 220 }} />
+            <Input placeholder="New topic name" value={name} onChange={(e) => setName(e.target.value)} onPressEnter={() => name.trim() && add.mutate(undefined, { onSuccess: () => setName('') })} style={{ width: 'min(220px, 45vw)' }} />
             <Button type="primary" icon={<PlusOutlined />} disabled={!name.trim()} loading={add.isPending} onClick={() => add.mutate(undefined, { onSuccess: () => setName('') })}>Add topic</Button>
           </Space.Compact>
         )}
       </Space>
-      <Table<Topic> size="middle" rowKey="_id" pagination={false} dataSource={shown}
+      <Table<Topic> size="middle" rowKey="_id" pagination={false} dataSource={shown} tableLayout="fixed" scroll={{ x: 720 }} sticky={{ offsetHeader: 64 }}
         locale={{ emptyText: <Empty description={query ? 'No topic matches' : 'No topics yet. Add the first one above.'} /> }}
         columns={[
           { title: '#', width: 48, render: (_, __, i) => <Typography.Text type="secondary">{i + 1}</Typography.Text> },
           {
             title: 'Topic', render: (_, t) => (
               <Typography.Text strong={t.active} type={t.active ? undefined : 'secondary'}
+                ellipsis={{ tooltip: t.name }}
                 editable={canEdit ? { tooltip: 'Rename', onChange: (v) => v.trim() && v.trim() !== t.name && update.mutate({ id: t._id, name: v.trim() }) } : false}>{t.name}</Typography.Text>
             ),
           },
@@ -219,7 +220,7 @@ function TopicsPanel({ subject, canEdit, allTopics }: { subject: Subject; canEdi
             ),
           },
           {
-            title: <Tooltip title="Concepts a student should learn first. Used by mastery, missions and adaptive practice. Cycles are rejected.">Learn first</Tooltip>, width: 280,
+            title: <Tooltip title="Concepts a student should learn first. Used by mastery, missions and adaptive practice. Cycles are rejected.">Learn first</Tooltip>, width: 240,
             render: (_, t) => (
               <Select mode="multiple" size="small" allowClear placeholder="None" style={{ width: '100%' }} disabled={!canEdit} optionFilterProp="label" maxTagCount="responsive"
                 value={t.prerequisiteIds ?? []} options={allTopics.filter((o) => o.value !== t._id)} aria-label={`Prerequisites of ${t.name}`}
@@ -265,9 +266,9 @@ export function SubjectsPage() {
       </Row>
       {subjects.length === 0 ? <Empty description="No subjects yet" /> : (
         <Row gutter={[16, 16]}>
-          <Col xs={24} md={9} lg={7}>
+          <Col xs={24} md={9} lg={7} className="ex-split-side">
             <Input.Search allowClear placeholder="Search subjects" value={query} onChange={(e) => setQuery(e.target.value)} style={{ marginBottom: 8 }} />
-            <List dataSource={shown} locale={{ emptyText: 'No subject matches' }} renderItem={(s) => {
+            <List className="ex-split-list" dataSource={shown} locale={{ emptyText: 'No subject matches' }} renderItem={(s) => {
               const active = s._id === selected?._id;
               return (
                 <List.Item onClick={() => setSelectedId(s._id)} role="button" tabIndex={0} aria-pressed={active}
