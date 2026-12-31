@@ -284,26 +284,6 @@ export function LeaderboardsPage() {
         ),
       },
       {
-        key: 'competitions', label: 'Weekly competitions', children: (
-          <ResourcePage cfg={{
-            title: 'Competitions', listUrl: '/admin/competitions', createUrl: '/admin/competitions', deleteUrl: (r: any) => `/admin/competitions/${r._id}`, deleteLabel: 'Deactivate', drawerWidth: 640,
-            columns: [
-              { title: 'Title', dataIndex: 'title' }, { title: 'Starts', render: (_, c: any) => fmtDate(c.startAt) }, { title: 'Ends', render: (_, c: any) => fmtDate(c.endAt) },
-              { title: 'Exams', render: (_, c: any) => c.examIds.length }, { title: 'Rewards', render: (_, c: any) => c.rewards.map((r: any) => `#${r.rankFrom}-${r.rankTo}: ${r.coins}`).join(', ') },
-              { title: 'Settled', render: (_, c: any) => (c.settledAt ? fmtDate(c.settledAt) : <Tag>pending</Tag>) },
-            ],
-            fields: [
-              { name: 'title', label: 'Title', required: true }, { name: 'description', label: 'Description', type: 'textarea' },
-              { name: 'nodeId', label: 'Category', type: 'remote', remote: { url: '/admin/catalog/tree' } },
-              { name: 'examIds', label: 'Exams', type: 'remoteMulti', required: true, help: 'Only a first attempt submitted inside the window is ranked, so use new tests. Set them to "Only in tournaments" to hide them elsewhere until the start.', remote: { url: '/admin/exams', labelKey: 'title', params: { status: 'published', limit: 200 } } },
-              { name: 'startAt', label: 'Starts', type: 'date', required: true }, { name: 'endAt', label: 'Ends', type: 'date', required: true },
-              { name: 'rewards', label: 'Rewards', type: 'list', fields: [{ name: 'rankFrom', label: 'From', type: 'number', required: true, min: 1 }, { name: 'rankTo', label: 'To', type: 'number', required: true, min: 1 }, { name: 'coins', label: 'Coins', type: 'number', required: true, min: 0 }] },
-              { name: 'active', label: 'Active', type: 'switch' },
-            ],
-          }} />
-        ),
-      },
-      {
         key: 'settings', label: 'Ranking & rewards', children: (
           <SettingsForm settingKey="leaderboard" title="Ranking configuration">
             <Form.Item name="metric" label="Primary ranking metric"><Select options={[{ value: 'totalScore', label: 'Total score' }, { value: 'avgPercentage', label: 'Percentage' }, { value: 'avgAccuracy', label: 'Accuracy' }]} /></Form.Item>

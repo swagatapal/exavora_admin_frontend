@@ -349,8 +349,10 @@ export function PatternModal({ open, onClose, patternId }: { open: boolean; onCl
 
 const BASICS = ['title', 'nodeId', 'examType', 'durationMin'];
 
-export function ExamBuilderPage() {
-  const { id } = useParams();
+/** `embed` runs the builder inside another page: it holds the exam id itself instead of the URL. */
+export function ExamBuilderPage({ embed }: { embed?: { id?: string; onSaved: (id: string) => void; defaults: Record<string, any> } } = {}) {
+  const params = useParams();
+  const id = embed ? embed.id ?? 'new' : params.id;
   const isNew = id === 'new';
   const nav = useNavigate();
   const { message, modal } = App.useApp();
@@ -375,8 +377,8 @@ export function ExamBuilderPage() {
 
   useEffect(() => {
     if (exam) form.setFieldsValue({ ...exam, difficultyMix: exam.difficultyMix ?? {}, visibility: exam.visibility ?? 'all', confidenceMode: exam.confidenceMode ?? 'optional', resultAt: exam.resultAt && dayjs(exam.resultAt), scheduledAt: exam.scheduledAt && dayjs(exam.scheduledAt), availableUntil: exam.availableUntil && dayjs(exam.availableUntil) });
-    else if (isNew) form.setFieldsValue({ examType: 'full_mock', ...PRESETS.full_mock, languages: ['en'], durationMin: 60, questionOrder: 'sequential', optionOrder: 'fixed', attemptLimit: 0, resultVisibility: 'immediate', allowSectionSwitch: true, access: 'free', visibility: 'all', confidenceMode: 'optional', difficulty: 'mixed', difficultyMix: { easy: 30, medium: 50, hard: 20 }, sections: [blankSection(1)] });
-  }, [exam, isNew, form]);
+    else if (isNew) form.setFieldsValue({ examType: 'full_mock', ...PRESETS.full_mock, languages: ['en'], durationMin: 60, questionOrder: 'sequential', optionOrder: 'fixed', attemptLimit: 0, resultVisibility: 'immediate', allowSectionSwitch: true, access: 'free', visibility: 'all', confidenceMode: 'optional', difficulty: 'mixed', difficultyMix: { easy: 30, medium: 50, hard: 20 }, sections: [blankSection(1)], ...embed?.defaults });
+  }, [exam, isNew, form]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = useAction((v: any) => (isNew ? post('/admin/exams', v) : patch(`/admin/exams/${id}`, v)), { invalidate: ['/admin/exams'] });
   const generate = useAction((v: { id: string; keep: string[] }) => post(`/admin/exams/${v.id}/generate`, { keep: v.keep }), { invalidate: ['/admin/exams'] });
@@ -443,7 +445,7 @@ export function ExamBuilderPage() {
     // all stored values, not just mounted fields: keeps a generated paper's questionIds (the server drops unknown keys)
     const saved = await save.mutateAsync(body(form.getFieldsValue(true)));
     if (!quiet) message.success('Saved');
-    if (isNew) nav(`/exams/${saved._id}`, { replace: true });
+    if (isNew) embed ? embed.onSaved(saved._id) : nav(`/exams/${saved._id}`, { replace: true });
     return saved;
   };
 
@@ -485,7 +487,7 @@ export function ExamBuilderPage() {
       <Card title={<Space><Typography.Title level={4} style={{ margin: 0 }}>{isNew ? 'New exam' : exam?.title}</Typography.Title>{exam && <StatusTag s={exam.status} />}</Space>}
         extra={!isNew && (
           <Space wrap>
-            {exam?.paperType === 'rule_based' && <Button icon={<CopyOutlined />} onClick={() => setPattern(true)}>Make more like this</Button>}
+            {!embed && exam?.paperType === 'rule_based' && <Button icon={<CopyOutlined />} onClick={() => setPattern(true)}>Make more like this</Button>}
             {exam?.status !== 'published' && <Button type="primary" onClick={confirmPublish} loading={publish.isPending}>Publish</Button>}
           </Space>
         )}>
@@ -651,7 +653,7 @@ export function ExamBuilderPage() {
             {step === 0 && <Button type="primary" onClick={() => form.validateFields(BASICS).then(() => setStep(1)).catch(() => undefined)}>Next: paper</Button>}
             {step === 1 && <Button type="primary" loading={save.isPending || generate.isPending} onClick={toReview}>{isNew ? (auto ? 'Save & generate paper' : 'Save & review') : 'Save & review paper'}</Button>}
             {!isNew && step !== 1 && <Button type={step === 2 ? 'primary' : 'default'} htmlType="submit" loading={save.isPending}>Save</Button>}
-            <Button type="text" onClick={() => nav('/exams')}>Back to exams</Button>
+            {!embed && <Button type="text" onClick={() => nav('/exams')}>Back to exams</Button>}
           </Space>
         </Form>
       </Card>

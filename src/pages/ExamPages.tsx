@@ -4,7 +4,6 @@ import { App, Button, Card, Col, Dropdown, Input, Row, Select, Space, Statistic,
 import { CopyOutlined, DeleteOutlined, EditOutlined, MoreOutlined, PlusOutlined } from '@ant-design/icons';
 import { del, post, useAction, useGet } from '../api/hooks';
 import { RemoteSelect } from '../components/FormFields';
-import { ResourcePage } from '../components/ResourcePage';
 import { inr, StatusTag } from '../components/common';
 import { EXAM_TYPES, PatternModal } from './ExamBuilder';
 import { PaperImport } from '../components/PaperImport';
@@ -113,35 +112,5 @@ export function ExamsPage() {
           },
         ]} />
     </Card>
-  );
-}
-
-/** Daily practice challenges: a test shown for a day (or every day) to students of chosen categories. */
-export function DailyPracticePage() {
-  return (
-    <ResourcePage cfg={{
-      title: 'Daily practice challenges',
-      description: 'Shown on students’ home screens. A category reaches every exam inside it; leave categories empty for everyone. Multiple challenges per day are allowed.',
-      listUrl: '/admin/daily-practice', drawerWidth: 640, permission: 'exams.manage', createLabel: 'New challenge',
-      columns: [
-        { title: 'Title', dataIndex: 'title' },
-        { title: 'Test', render: (_, d: any) => d.examId?.title ?? '—' },
-        { title: 'Categories', render: (_, d: any) => (d.nodeIds?.length ? d.nodeIds.map((n: any) => <Tag key={n._id}>{n.name}</Tag>) : <Tag color="green">Everyone</Tag>) },
-        { title: 'Date', render: (_, d: any) => d.date ?? <Tag color="blue">Every day</Tag> },
-        { title: 'Coins', dataIndex: 'coins' },
-        { title: 'Active', render: (_, d: any) => (d.active ? <Tag color="green">yes</Tag> : <Tag>no</Tag>) },
-      ],
-      fields: [
-        { name: 'title', label: 'Title', required: true },
-        { name: 'description', label: 'Description', type: 'textarea' },
-        { name: 'examId', label: 'Test', type: 'remote', required: true, help: 'Any published test works. To keep it out of Explore, search and Home, set the test to "Only in Daily practice" (and Free).', remote: { url: '/admin/exams', labelKey: 'title', params: { status: 'published', limit: 200 } } },
-        { name: 'nodeIds', label: 'Categories (empty = everyone)', type: 'remoteMulti', remote: { url: '/admin/catalog/tree' } },
-        { name: 'date', label: 'Date (empty = every day)', type: 'day', span: 'half' },
-        { name: 'coins', label: 'Coins on completion', type: 'number', min: 0, span: 'half' },
-        { name: 'order', label: 'Order', type: 'number', span: 'half' },
-        { name: 'active', label: 'Active', type: 'switch', span: 'half' },
-      ],
-      toForm: (d: any) => ({ ...d, examId: d.examId?._id ?? d.examId, nodeIds: (d.nodeIds ?? []).map((n: any) => n._id ?? n) }),
-    }} />
   );
 }
