@@ -9,7 +9,7 @@ import { RemoteSelect, StudentSelect, studentLabel } from '../components/FormFie
 import { SettingsForm } from '../components/SettingsForm';
 import { fmtDate, inr, StatusTag, yesNo } from '../components/common';
 
-const TXN_TYPES = ['exam_reward', 'leaderboard_reward', 'competition_reward', 'streak_reward', 'referral_reward', 'rewarded_ad', 'gift', 'package_purchase', 'exam_purchase', 'subscription_purchase', 'admin_adjustment', 'refund', 'battle_reward', 'learning_reward'];
+const TXN_TYPES = ['exam_reward', 'leaderboard_reward', 'competition_reward', 'streak_reward', 'referral_reward', 'rewarded_ad', 'gift', 'package_purchase', 'exam_purchase', 'subscription_purchase', 'upgrade_credit', 'admin_adjustment', 'refund', 'battle_reward', 'learning_reward'];
 
 export function AdjustModal({ userId, open, onClose }: { userId: string; open: boolean; onClose: () => void }) {
   const [key] = useState(() => crypto.randomUUID());
