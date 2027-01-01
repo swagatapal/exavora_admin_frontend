@@ -14,7 +14,8 @@ import { QuestionReportsPage } from './pages/QuestionReportsPage';
 import { OpportunitiesPage } from './pages/OpportunitiesPage';
 import { OrganizationsPage } from './pages/OrganizationsPage';
 import { ExperimentsPage } from './pages/ExperimentsPage';
-import { ExamsPage, ExamBuilderPage, DailyPracticePage } from './pages/ExamPages';
+import { ExamsPage, ExamBuilderPage } from './pages/ExamPages';
+import { SchedulePage } from './pages/SchedulePage';
 import { MentorsPage } from './pages/MentorsPage';
 import { CommercePage } from './pages/CommercePage';
 import { PackagesPage, PlansPage, FeaturesPage, OrdersPage, AdsPage } from './pages/MonetisationPages';
@@ -51,7 +52,7 @@ export function AppRoutes() {
         <Route path="exams" element={g('exams.manage', <ExamsPage />)} />
         <Route path="exams/:id" element={g('exams.manage', <ExamBuilderPage />)} />
         <Route path="flashcards" element={g('flashcards.manage', <FlashcardsPage />)} />
-        <Route path="daily-practice" element={g('exams.manage', <DailyPracticePage />)} />
+        <Route path="daily-practice" element={<SchedulePage />} />
         <Route path="learning" element={g('exams.manage', <LearningSettingsPage />)} />
         <Route path="experiments" element={g('features.manage', <ExperimentsPage />)} />
         <Route path="opportunities" element={g('exams.manage', <OpportunitiesPage />)} />

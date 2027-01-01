@@ -1,6 +1,7 @@
 import { ReactNode, useState } from 'react';
-import { Button, Card, Drawer, Form, Popconfirm, Space, Table, Tooltip, Typography } from 'antd';
+import { Button, Calendar, Card, Drawer, Form, FormInstance, Popconfirm, Space, Table, Tooltip, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import type { Dayjs } from 'dayjs';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { useAction, useGet, del, patch, post, put } from '../api/hooks';
 import { datesToForm, datesToPayload, Field, FieldItem } from './FormFields';
@@ -33,6 +34,10 @@ export interface ResourceConfig<T = any> {
   formHeader?: (row: T) => ReactNode;
   /** Fetch the full record before editing (when the list returns a summary). */
   loadRow?: (row: T) => Promise<T>;
+  /** Extra controls above the fields; gets the form so they can fill values in. */
+  formExtra?: (form: FormInstance) => ReactNode;
+  /** Month calendar above the table: click a date to create on it, click an entry to edit it. */
+  calendar?: { covers: (row: T, day: Dayjs) => boolean; label: (row: T) => string; newValues: (day: Dayjs) => Record<string, any> };
 }
 
 /** Table + create/edit drawer for any REST resource. Works with both plain arrays and paged responses. */
@@ -46,6 +51,9 @@ export function ResourcePage<T extends { _id?: string }>({ cfg }: { cfg: Resourc
   const rows: T[] = Array.isArray(data) ? data : data?.items ?? [];
   const paged = data && !Array.isArray(data) && 'total' in data;
   const allowed = !cfg.permission || can(cfg.permission);
+  // shortcut: calendar shows the first 200 rows of the list; add a month filter to the API when there are more.
+  const { data: calData } = useGet<any>(cfg.calendar ? cfg.listUrl : null, { limit: 200 });
+  const calRows: T[] = calData?.items ?? [];
   const base = cfg.listUrl.split('?')[0];
 
   const save = useAction(
@@ -61,12 +69,12 @@ export function ResourcePage<T extends { _id?: string }>({ cfg }: { cfg: Resourc
   );
   const remove = useAction((row: T) => del(cfg.deleteUrl ? cfg.deleteUrl(row) : `${base}/${row._id}`), { success: 'Done', invalidate: [base] });
 
-  const openForm = async (row: T | null) => {
+  const openForm = async (row: T | null, preset?: Record<string, any>) => {
     if (row && cfg.loadRow) row = await cfg.loadRow(row);
     setEditing(row);
     form.resetFields();
     if (row) form.setFieldsValue(datesToForm(cfg.toForm ? cfg.toForm(row) : (row as any), cfg.fields));
-    else if (cfg.newValues) form.setFieldsValue(cfg.newValues);
+    else form.setFieldsValue({ ...cfg.newValues, ...preset });
     setOpen(true);
   };
 
@@ -96,12 +104,21 @@ export function ResourcePage<T extends { _id?: string }>({ cfg }: { cfg: Resourc
       title={<Space direction="vertical" size={0}><Typography.Title level={4} style={{ margin: 0 }}>{cfg.title}</Typography.Title>{cfg.description && <Typography.Text type="secondary">{cfg.description}</Typography.Text>}</Space>}
       extra={<Space>{cfg.toolbar}{allowed && cfg.createUrl !== '' && cfg.fields.length > 0 && <Button type="primary" icon={<PlusOutlined />} onClick={() => openForm(null)}>{cfg.createLabel ?? 'Add'}</Button>}</Space>}
     >
+      {cfg.calendar && (
+        <Calendar
+          onSelect={(day, info) => { if (info.source === 'date' && allowed) openForm(null, cfg.calendar!.newValues(day)); }}
+          cellRender={(day, info) => info.type !== 'date' ? null : calRows.filter((r) => cfg.calendar!.covers(r, day)).map((r) => (
+            <Button key={r._id} type="link" size="small" block style={{ textAlign: 'left', paddingInline: 0, overflow: 'hidden' }}
+              onClick={(e) => { e.stopPropagation(); if (allowed) openForm(r); }}>{cfg.calendar!.label(r)}</Button>
+          ))} />
+      )}
       <Table<T> rowKey={(r: any) => r._id ?? r.key ?? r.code} loading={isLoading} dataSource={rows} columns={columns} scroll={{ x: true }} sticky={{ offsetHeader: 64 }}
         pagination={paged ? { current: page.page, pageSize: page.limit, total: data.total, showSizeChanger: true, showTotal: (t) => `${t.toLocaleString('en-IN')} total`, onChange: (p, l) => setPage({ page: p, limit: l }) } : false} />
       <Drawer title={`${editing ? 'Edit' : 'New'} ${cfg.itemName ?? cfg.title.replace(/s$/, '')}`} width={cfg.drawerWidth ?? 560} open={open} onClose={() => setOpen(false)} destroyOnHidden
         footer={<Space style={{ display: 'flex', justifyContent: 'flex-end' }}><Button onClick={() => setOpen(false)}>Cancel</Button><Button type="primary" loading={save.isPending} onClick={() => form.submit()}>Save</Button></Space>}>
         <Form form={form} layout="vertical" onFinish={(v) => save.mutate(v, { onSuccess: () => setOpen(false) })}>
           {editing && cfg.formHeader?.(editing)}
+          {cfg.formExtra?.(form)}
           {cfg.fields.filter((f) => !(editing && f.hideOnEdit) && !(!editing && f.hideOnCreate)).map((f) => <FieldItem key={f.name} f={f} />)}
         </Form>
       </Drawer>

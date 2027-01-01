@@ -12,7 +12,7 @@ import {
 } from '@ant-design/icons';
 import { useAuth } from '../auth/AuthContext';
 
-interface NavLeaf { key: string; label: string; icon: ReactNode; perm: string }
+interface NavLeaf { key: string; label: string; icon: ReactNode; perm: string; altPerm?: string }
 interface NavItem { key: string; label: string; icon: ReactNode; perm?: string; section: string; children?: NavLeaf[] }
 
 /** Every admin route, its permission and its sidebar section. Order here is sidebar order. */
@@ -27,7 +27,7 @@ export const NAV: NavItem[] = [
     { key: '/current-affairs', label: 'Current affairs', icon: <GlobalOutlined />, perm: 'questions.manage' },
     { key: '/exams', label: 'Exams', icon: <FileDoneOutlined />, perm: 'exams.manage' },
     { key: '/flashcards', label: 'Flashcards', icon: <ReadOutlined />, perm: 'flashcards.manage' },
-    { key: '/daily-practice', label: 'Daily practice', icon: <CalendarOutlined />, perm: 'exams.manage' },
+    { key: '/daily-practice', label: 'Practice & tournaments', icon: <CalendarOutlined />, perm: 'exams.manage', altPerm: 'leaderboards.manage' },
     { key: '/learning', label: 'Learning intelligence', icon: <BulbOutlined />, perm: 'exams.manage' },
     { key: '/opportunities', label: 'Exam opportunities', icon: <ScheduleOutlined />, perm: 'exams.manage' },
   ] },
@@ -101,7 +101,7 @@ export function AppLayout() {
   const items = useMemo(() => {
     const visible = NAV.map((n) => {
       if (!n.children) return can(n.perm!) ? { section: n.section, item: { key: n.key, icon: n.icon, label: <Link to={n.key}>{n.label}</Link> } } : null;
-      const kids = n.children.filter((c) => can(c.perm)).map((c) => ({ key: c.key, icon: c.icon, label: <Link to={c.key}>{c.label}</Link> }));
+      const kids = n.children.filter((c) => can(c.perm) || (c.altPerm && can(c.altPerm))).map((c) => ({ key: c.key, icon: c.icon, label: <Link to={c.key}>{c.label}</Link> }));
       return kids.length ? { section: n.section, item: { key: n.key, icon: n.icon, label: n.label, children: kids } } : null;
     }).filter(Boolean) as { section: string; item: any }[];
     const sections = [...new Set(visible.map((v) => v.section))];
